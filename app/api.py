@@ -1,0 +1,204 @@
+"""FastAPI 路由与静态页面。"""
+
+from __future__ import annotations
+
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, JSONResponse
+
+from .hubs import resolve_selected_hubs, smart_hub_cities
+from .search import SearchParams
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+
+
+def _int_field(payload: dict[str, Any], name: str, default: int, lo: int, hi: int, label: str) -> int:
+    raw = payload.get(name, default)
+    if raw is None or raw == "":
+        raw = default
+    try:
+        value = int(raw)
+    except (TypeError, ValueError):
+        raise ValueError(f"{label} 必须是整数")
+    if not lo <= value <= hi:
+        raise ValueError(f"{label} 需在 {lo}–{hi} 之间")
+    return value
+
+
+def create_app(config, db, index, crawler, job_manager) -> FastAPI:
+    app = FastAPI(title="my12306 城际换乘查询")
+
+    @app.get("/")
+    def index_page():
+        return FileResponse(WEB_DIR / "index.html")
+
+    @app.get("/api/cities")
+    def api_cities():
+        places = index.list_places()
+        return {
+            "cities": places["cities"],
+            "stations": places["stations"],
+            "default_date": (date.today() + timedelta(days=1)).strftime("%Y-%m-%d"),
+        }
+
+    @app.get("/api/candidates")
+    def api_candidates(request: Request):
+        qs = request.query_params
+        from_city = (qs.get("from") or "").strip()
+        to_city = (qs.get("to") or "").strip()
+        day = (qs.get("date") or "").strip() or (date.today() + timedelta(days=1)).strftime("%Y-%m-%d")
+        place_a = index.resolve(from_city)
+        place_b = index.resolve(to_city)
+        if not place_a:
+            return JSONResponse(
+                status_code=400, content={"error": f"未找到出发城市或车站: {from_city}"}
+            )
+        if not place_b:
+            return JSONResponse(
+                status_code=400, content={"error": f"未找到到达城市或车站: {to_city}"}
+            )
+        if place_a["allowed_codes"] == place_b["allowed_codes"]:
+            return JSONResponse(status_code=400, content={"error": "出发地与到达地不能相同"})
+        try:
+            datetime.strptime(day, "%Y-%m-%d")
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": "出发日期格式应为 YYYY-MM-DD"})
+        use_official = (qs.get("official") or "1").strip().lower() not in ("0", "false", "no", "off")
+        city_names, meta = smart_hub_cities(
+            index, place_a, place_b, day, crawler, config, use_official=use_official
+        )
+        hubs = [
+            {
+                "value": city,
+                "name": city,
+                "kind": "city",
+                "city": city,
+                "station_count": len(index.by_city[city]),
+                "source": "smart",
+            }
+            for city in city_names
+        ]
+        return {
+            "from": place_a["name"],
+            "to": place_b["name"],
+            "from_kind": place_a["kind"],
+            "to_kind": place_b["kind"],
+            "date": day,
+            "hubs": hubs,
+            **meta,
+        }
+
+    @app.post("/api/search")
+    async def api_search(request: Request):
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001
+            return JSONResponse(status_code=400, content={"error": "请求体必须是 JSON"})
+        if not isinstance(payload, dict):
+            return JSONResponse(status_code=400, content={"error": "请求体必须是 JSON 对象"})
+
+        from_city = str(payload.get("from") or "").strip()
+        to_city = str(payload.get("to") or "").strip()
+        day = str(payload.get("date") or "").strip()
+        place_a = index.resolve(from_city)
+        place_b = index.resolve(to_city)
+        if not place_a:
+            return JSONResponse(
+                status_code=400,
+                content={"error": f"未找到出发城市或车站: {from_city}（支持城市名或车站名，如 上海、潢川）"},
+            )
+        if not place_b:
+            return JSONResponse(
+                status_code=400,
+                content={"error": f"未找到到达城市或车站: {to_city}（支持城市名或车站名，如 上海、潢川）"},
+            )
+        if place_a["allowed_codes"] == place_b["allowed_codes"]:
+            return JSONResponse(status_code=400, content={"error": "出发地与到达地不能相同"})
+        try:
+            datetime.strptime(day, "%Y-%m-%d")
+        except ValueError:
+            return JSONResponse(status_code=400, content={"error": "出发日期格式应为 YYYY-MM-DD"})
+
+        try:
+            min_same = _int_field(payload, "min_same", 15, 1, 240, "同站最短换乘")
+            min_cross = _int_field(payload, "min_cross", 60, 1, 480, "跨站最短换乘")
+            max_wait = _int_field(payload, "max_wait", 720, 30, 2880, "最长等待")
+            price_top = _int_field(payload, "price_top", 30, 0, 300, "补票价方案数")
+        except ValueError as exc:
+            return JSONResponse(status_code=400, content={"error": str(exc)})
+
+        sort = payload.get("sort")
+        if sort not in ("duration", "depart", "wait", "price"):
+            sort = "duration"
+        hubs = payload.get("hubs")
+        if isinstance(hubs, (list, tuple)):
+            hubs = ",".join(str(h).strip() for h in hubs if str(h).strip()) or None
+        elif hubs is not None:
+            hubs = str(hubs).strip() or None
+        hubs_mode = str(payload.get("hubs_mode") or "smart").strip().lower()
+        if hubs_mode not in ("smart", "selected", "all"):
+            hubs_mode = "smart"
+
+        params = SearchParams(
+            city_a=from_city,
+            city_b=to_city,
+            date=day,
+            min_same=min_same,
+            min_cross=min_cross,
+            max_wait=max_wait,
+            sort=sort,
+            seat=str(payload.get("seat") or "二等座"),
+            price_top=price_top,
+            price=bool(payload.get("price", True)),
+            compare_official=bool(payload.get("compare_official", False)),
+            hubs=hubs,
+            hubs_mode=hubs_mode,
+            no_cache=bool(payload.get("no_cache", False)),
+            refresh=bool(payload.get("refresh", False)),
+        )
+        if params.hubs:
+            _, unknown = resolve_selected_hubs(index, params.hubs)
+            if unknown:
+                return JSONResponse(
+                    status_code=400,
+                    content={"error": f"存在未知的中转城市或车站: {'、'.join(unknown)}"},
+                )
+
+        job_id = job_manager.create_job(params)
+        return JSONResponse(status_code=202, content={"job_id": job_id})
+
+    @app.get("/api/search/{job_id}")
+    def api_search_status(job_id: str):
+        status = job_manager.get_job_status(job_id)
+        if status is None:
+            return JSONResponse(status_code=404, content={"error": "任务不存在"})
+        return status
+
+    @app.get("/api/search/{job_id}/result")
+    def api_search_result(job_id: str):
+        job = db.get_job(job_id, include_result=True)
+        if job is None:
+            return JSONResponse(status_code=404, content={"error": "任务不存在"})
+        if job["status"] == "done" and job.get("result") is not None:
+            return JSONResponse(content=job["result"])
+        if job["status"] == "error":
+            return JSONResponse(status_code=409, content={"error": job.get("error") or "查询失败"})
+        return JSONResponse(status_code=409, content={"error": "任务尚未完成"})
+
+    @app.get("/api/health")
+    def api_health():
+        if not db.ping():
+            return JSONResponse(status_code=503, content={"status": "error", "error": "数据库不可用"})
+        return {
+            "status": "ok",
+            "station_count": len(index.by_code),
+            "city_count": len(index.by_city),
+            "circuit_open": crawler.circuit.is_open,
+            "pending_jobs": db.count_pending_jobs(),
+            "db_path": str(config.db_path),
+        }
+
+    return app
