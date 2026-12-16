@@ -14,7 +14,7 @@ if str(ROOT) not in sys.path:
 from app.config import Config  # noqa: E402
 from app.crawler import RateLimitError  # noqa: E402
 from app.db import Database  # noqa: E402
-from app.search import SearchError, SearchParams, search_transfers  # noqa: E402
+from app.search import SearchError, SearchParams, _adaptive_profile, search_transfers  # noqa: E402
 from app.station import StationIndex  # noqa: E402
 from app.stitch import plan_price  # noqa: E402
 
@@ -78,13 +78,30 @@ def mk_leg(
 
 
 class FakeCrawler:
-    def __init__(self, legs_map=None, price_map=None, leg_errors=None, price_errors=None):
+    def __init__(
+        self,
+        legs_map=None,
+        price_map=None,
+        leg_errors=None,
+        price_errors=None,
+        official_candidates=None,
+        official_error=None,
+    ):
         self.calls = []
         self.price_calls = []
+        self.official_calls = []
         self.legs_map = dict(legs_map or {})
         self.price_map = dict(price_map or {})
         self.leg_errors = dict(leg_errors or {})
         self.price_errors = dict(price_errors or {})
+        self.official_candidates = list(official_candidates or [])
+        self.official_error = official_error
+
+    def fetch_official_candidates(self, from_code, to_code, day):
+        self.official_calls.append((from_code, to_code, day))
+        if self.official_error is not None:
+            raise self.official_error
+        return list(self.official_candidates)
 
     def query_raw_legs(self, frm_code, to_code, day):
         key = (frm_code, to_code, day)
@@ -316,7 +333,7 @@ class SearchTestCase(unittest.TestCase):
             self.index,
             crawler,
             self.db,
-            self.params(city_a="甲站", city_b="乙站", hubs="中市"),
+            self.params(city_a="甲站", city_b="乙站", hubs="中市", hubs_mode="selected"),
             self.config,
         )
         summary = result["summary"]
@@ -364,11 +381,69 @@ class SearchTestCase(unittest.TestCase):
             self.index,
             crawler,
             self.db,
-            self.params(city_a="甲市", city_b="乙市", hubs="中市,中站"),
+            self.params(city_a="甲市", city_b="乙市", hubs="中市,中站", hubs_mode="selected"),
             self.config,
         )
         self.assertEqual(crawler.calls, [])
         self.assertEqual(result["summary"]["hub_cities_queried"], 1)
+        self.assertEqual(result["summary"]["hub_mode"], "selected")
+        self.assertEqual(len(result["plans"]), 1)
+
+    def test_prefixed_station_hub_token_selects_station(self):
+        self.db.put_legs("AAA", "BBB", DAY, [])
+        self.db.put_legs("AAA", "HHA", DAY, [L1])
+        self.db.put_legs("HHA", "BBB", DAY, [L2])
+        crawler = FakeCrawler()
+        result = search_transfers(
+            self.index,
+            crawler,
+            self.db,
+            self.params(
+                city_a="甲市", city_b="乙市", hubs=["station:HHA"], hubs_mode="selected"
+            ),
+            self.config,
+        )
+        summary = result["summary"]
+        self.assertEqual(crawler.calls, [])
+        self.assertEqual(summary["hub_mode"], "selected")
+        self.assertEqual(summary["hub_cities_queried"], 1)
+        self.assertEqual(len(result["plans"]), 1)
+        self.assertEqual(result["plans"][0]["transfer_out"], "中")
+
+    def test_default_hubs_use_official_station_candidates(self):
+        self.db.put_legs("AAA", "BBB", DAY, [])
+        self.db.put_legs("AAA", "HHA", DAY, [L1])
+        self.db.put_legs("HHA", "BBB", DAY, [L2])
+        crawler = FakeCrawler(official_candidates=[{"code": "HHA", "name": "中"}])
+        result = search_transfers(
+            self.index, crawler, self.db, self.params(city_a="甲市", city_b="乙市"), self.config
+        )
+        summary = result["summary"]
+        self.assertEqual(crawler.official_calls, [("AAA", "BBB", DAY)])
+        self.assertEqual(crawler.calls, [])
+        self.assertEqual(summary["hub_mode"], "official")
+        self.assertEqual(summary["hub_candidate_source"], "official")
+        self.assertEqual(summary["hub_official_count"], 1)
+        self.assertEqual(summary["hub_official_station_count"], 1)
+        self.assertEqual(summary["hub_cities_queried"], 1)
+        self.assertFalse(summary["hub_fallback"])
+        self.assertEqual(len(result["plans"]), 1)
+        self.assertEqual(result["plans"][0]["transfer_out"], "中")
+
+    def test_default_hubs_official_failure_falls_back_to_corridor(self):
+        self.seed_full_route()
+        crawler = FakeCrawler(official_error=RuntimeError("官方接口失败"))
+        result = search_transfers(
+            self.index, crawler, self.db, self.params(city_a="甲市", city_b="乙市"), self.config
+        )
+        summary = result["summary"]
+        self.assertEqual(crawler.official_calls, [("AAA", "BBB", DAY)])
+        self.assertEqual(summary["hub_mode"], "official")
+        self.assertEqual(summary["hub_candidate_source"], "corridor_fallback")
+        self.assertTrue(summary["hub_fallback"])
+        self.assertEqual(summary["hub_official_count"], 0)
+        self.assertGreater(summary["hub_corridor_count"], 0)
+        self.assertIn("官方接口失败", summary["hub_official_error"])
         self.assertEqual(len(result["plans"]), 1)
 
     def test_expired_leg_cache_triggers_refetch(self):
@@ -420,6 +495,46 @@ class SearchTestCase(unittest.TestCase):
                 SearchParams(city_a="甲站", city_b="甲", date=DAY, price=False),
                 self.config,
             )
+
+    def test_adaptive_profile_by_hub_count(self):
+        small = _adaptive_profile(self.config, 3)
+        self.assertEqual(small["tier"], "small")
+        self.assertEqual(small["workers"], 3)
+        self.assertAlmostEqual(small["start_rate"], 5.0)
+
+        medium = _adaptive_profile(self.config, 10)
+        self.assertEqual(medium["tier"], "medium")
+        self.assertEqual(medium["workers"], 3)
+        self.assertAlmostEqual(medium["start_rate"], 4.0)
+
+        large = _adaptive_profile(self.config, 30)
+        self.assertEqual(large["tier"], "large")
+        self.assertEqual(large["workers"], 2)
+        self.assertAlmostEqual(large["start_rate"], 3.0)
+        self.assertAlmostEqual(large["min_rate"], 1.5)
+
+        fixed_cfg = Config(
+            data_dir=self.tmp_path,
+            db_path=self.tmp_path / "fixed.db",
+            adaptive_rate_enabled=False,
+            rate_per_sec=2.0,
+        )
+        fixed = _adaptive_profile(fixed_cfg, 30)
+        self.assertEqual(fixed["tier"], "fixed")
+        self.assertEqual(fixed["workers"], 1)
+        self.assertAlmostEqual(fixed["start_rate"], 2.0)
+
+    def test_clear_all_caches(self):
+        self.db.put_legs("AAA", "BBB", DAY, [])
+        self.db.put_price("T1", "01", "02", "O", DAY, {"二等座": {"price": "10"}})
+        self.assertIsNotNone(self.db.get_legs("AAA", "BBB", DAY, 12))
+        self.assertIsNotNone(self.db.get_price("T1", "01", "02", "O", DAY, 10))
+
+        counts = self.db.clear_caches()
+        self.assertEqual(counts["leg_cache_entries"], 1)
+        self.assertEqual(counts["price_cache_entries"], 1)
+        self.assertIsNone(self.db.get_legs("AAA", "BBB", DAY, 12))
+        self.assertIsNone(self.db.get_price("T1", "01", "02", "O", DAY, 10))
 
     def test_params_from_dict_and_namespace(self):
         sp = SearchParams.from_dict(

@@ -20,7 +20,8 @@ if str(ROOT) not in sys.path:
 from app.config import load_config  # noqa: E402
 from app.crawler import Crawler, RateLimitError  # noqa: E402
 from app.db import Database  # noqa: E402
-from app.station import city_place, city_rep_code, load_station_index  # noqa: E402
+from app.hubs import hub_from_city, resolve_selected_hubs  # noqa: E402
+from app.station import city_rep_code, load_station_index  # noqa: E402
 
 
 def parse_args(argv=None):
@@ -32,7 +33,7 @@ def parse_args(argv=None):
         action="append",
         help="出发日期 YYYY-MM-DD，可重复或逗号分隔；默认明天",
     )
-    parser.add_argument("--hubs", help="仅预热指定换乘城市（逗号分隔）")
+    parser.add_argument("--hubs", help="仅预热指定换乘城市或车站（逗号分隔，如 南京,南京南）")
     parser.add_argument("--min-same", type=int, default=15, help="同站换乘最短等待分钟数，默认 15")
     parser.add_argument("--min-cross", type=int, default=60, help="同城跨站最短换乘分钟数，默认 60")
     parser.add_argument("--max-wait", type=int, default=720, help="最长等待分钟数，默认 720")
@@ -84,14 +85,13 @@ def main(argv=None) -> int:
     if place_b["kind"] == "city":
         excluded_cities.add(place_b["city"])
     all_hubs = [c for c in index.by_city if c not in excluded_cities]
-    hubs = all_hubs
     if args.hubs:
-        wanted = {h.strip() for h in args.hubs.split(",") if h.strip()}
-        unknown = wanted - set(index.by_city)
+        hub_specs, unknown = resolve_selected_hubs(index, args.hubs)
         if unknown:
-            raise SystemExit(f"--hubs 中存在未知城市: {sorted(unknown)}")
-        hubs = [h for h in hubs if h in wanted]
-    hub_places = {hub: city_place(index.by_city, hub) for hub in hubs}
+            raise SystemExit(f"--hubs 中存在未知的中转城市或车站: {'、'.join(unknown)}")
+    else:
+        hub_specs = [hub_from_city(index, c, source="all") for c in all_hubs]
+    hub_by_key = {spec.key: spec for spec in hub_specs}
 
     stats = {"cached": 0, "fetched": 0, "failed": 0}
     errors: list[str] = []
@@ -153,28 +153,28 @@ def main(argv=None) -> int:
     aborted = None
     for day in dates:
         print(
-            f"预热 {place_a['name']} -> {place_b['name']} {day}，候选换乘城市 {len(hubs)} 个",
+            f"预热 {place_a['name']} -> {place_b['name']} {day}，候选换乘点 {len(hub_specs)} 个",
             flush=True,
         )
         try:
             warm_direct(place_a, place_b, day)
 
             legs_in_map: dict[str, list[dict]] = {}
-            for hub in hubs:
-                legs = warm_direct(place_a, hub_places[hub], day)
-                legs_in_map[hub] = legs or []
+            for spec in hub_specs:
+                legs = warm_direct(place_a, spec.place, day)
+                legs_in_map[spec.key] = legs or []
 
             job_set: set[tuple[str, str]] = set()
-            for hub, legs in legs_in_map.items():
+            for hub_key, legs in legs_in_map.items():
                 for leg in legs:
                     arr_date = datetime.strptime(leg["arrive_date"], "%Y-%m-%d")
-                    job_set.add((hub, arr_date.strftime("%Y-%m-%d")))
+                    job_set.add((hub_key, arr_date.strftime("%Y-%m-%d")))
                     if datetime.strptime(leg["arr"], "%Y-%m-%d %H:%M") + timedelta(
                         minutes=args.max_wait
                     ) > (arr_date + timedelta(days=1)):
-                        job_set.add((hub, (arr_date + timedelta(days=1)).strftime("%Y-%m-%d")))
-            for hub, d in sorted(job_set):
-                warm_direct(hub_places[hub], place_b, d)
+                        job_set.add((hub_key, (arr_date + timedelta(days=1)).strftime("%Y-%m-%d")))
+            for hub_key, d in sorted(job_set):
+                warm_direct(hub_by_key[hub_key].place, place_b, d)
         except RateLimitError as exc:
             aborted = str(exc)
             print(f"[中止] {exc}", flush=True)

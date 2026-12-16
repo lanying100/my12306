@@ -70,7 +70,11 @@ def _new_session():
 
 
 class RateLimiter:
-    """全局令牌桶：所有线程共享，按速率阻塞等待。"""
+    """全局令牌桶：所有线程共享，按速率阻塞等待。
+
+    可选自适应模式：起始速率按档位配置，每完成一定请求数按比例降速；
+    遇到限流时立即降到最低速率并清空令牌，避免并发继续冲击 12306。
+    """
 
     def __init__(
         self,
@@ -86,6 +90,41 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._tokens = self.capacity
         self._last: Optional[float] = None
+        self._adaptive = False
+        self._min_rate = self.rate
+        self._step_interval = 0
+        self._step_factor = 1.0
+        self._acquired = 0
+
+    def configure_adaptive(
+        self,
+        start_rate: float,
+        min_rate: float = 1.5,
+        step_interval: int = 10,
+        step_factor: float = 0.75,
+        capacity: Optional[float] = None,
+    ) -> None:
+        """为一次查询配置分档起始速率和逐档降速参数。"""
+        with self._lock:
+            self._min_rate = max(0.05, float(min_rate))
+            self.rate = max(self._min_rate, float(start_rate))
+            if capacity is not None:
+                self.capacity = max(1.0, float(capacity))
+            self._tokens = self.capacity
+            self._last = None
+            self._adaptive = True
+            self._step_interval = max(0, int(step_interval))
+            self._step_factor = min(1.0, max(0.1, float(step_factor)))
+            self._acquired = 0
+
+    def on_rate_limit(self) -> None:
+        """收到限流信号后立即降到最低速率并清空令牌。"""
+        with self._lock:
+            if not self._adaptive:
+                return
+            self.rate = self._min_rate
+            self._tokens = 0.0
+            self._last = self._clock()
 
     def acquire(self) -> None:
         while True:
@@ -99,6 +138,10 @@ class RateLimiter:
                     self._last = now
                 if self._tokens >= 1.0:
                     self._tokens -= 1.0
+                    if self._adaptive and self._step_interval > 0:
+                        self._acquired += 1
+                        if self._acquired % self._step_interval == 0:
+                            self.rate = max(self._min_rate, self.rate * self._step_factor)
                     return
                 wait = (1.0 - self._tokens) / self.rate
             self._sleep(wait)
@@ -170,6 +213,10 @@ class Crawler:
         self._sleep = sleep
         self._session_factory = session_factory
         self._tls = threading.local()
+        self._official_candidates_cache: dict[
+            tuple[str, str, str], tuple[float, list[dict[str, str]]]
+        ] = {}
+        self._official_candidates_lock = threading.Lock()
 
     # ------------------------------------------------------------------
     # HTTP 会话
@@ -205,6 +252,7 @@ class Crawler:
                 data = json.loads(body)
             except RateLimitError:
                 self.circuit.record_failure()
+                self.rate_limiter.on_rate_limit()
                 self._reset_opener()
                 if rl_retries >= 1 or not self.circuit.allow():
                     raise
@@ -213,6 +261,7 @@ class Crawler:
                 continue
             except json.JSONDecodeError:
                 self.circuit.record_failure()
+                self.rate_limiter.on_rate_limit()
                 self._reset_opener()
                 if rl_retries >= 1 or not self.circuit.allow():
                     raise RateLimitError("12306 返回非 JSON 内容（请求过于频繁被临时限制），请稍后重试")
@@ -314,9 +363,19 @@ class Crawler:
     # 官方中转（候选枢纽与结果对比）
     # ------------------------------------------------------------------
     def fetch_official_candidates(
-        self, from_code: str, to_code: str, day: str
+        self, from_code: str, to_code: str, day: str, force: bool = False
     ) -> list[dict[str, str]]:
-        """获取 12306 官方中转候选枢纽列表（单页，仅作智能候选补充）。"""
+        """获取 12306 官方中转候选车站列表（单页，带进程内 TTL 缓存；force 跳过缓存）。"""
+        key = (from_code, to_code, day)
+        ttl_seconds = max(
+            0.0, float(getattr(self.config, "official_candidates_cache_minutes", 30.0))
+        ) * 60
+        now = time.time()
+        if ttl_seconds > 0 and not force:
+            with self._official_candidates_lock:
+                cached = self._official_candidates_cache.get(key)
+            if cached and now - cached[0] < ttl_seconds:
+                return [dict(item) for item in cached[1]]
         url = (
             f"{BASE}/lcquery/queryG?train_date={day}&from_station_telecode={from_code}"
             f"&to_station_telecode={to_code}&middle_station=&result_index=0"
@@ -337,7 +396,20 @@ class Crawler:
                 code, name = code.strip(), name.strip()
             if code or name:
                 result.append({"code": code, "name": name or code})
+        if ttl_seconds > 0:
+            with self._official_candidates_lock:
+                self._official_candidates_cache[key] = (
+                    time.time(),
+                    [dict(item) for item in result],
+                )
         return result
+
+    def clear_caches(self) -> int:
+        """清空官方中转候选内存缓存，返回清掉的条目数。"""
+        with self._official_candidates_lock:
+            count = len(self._official_candidates_cache)
+            self._official_candidates_cache.clear()
+        return count
 
     def fetch_official_plans(
         self, from_code: str, to_code: str, day: str, max_pages: int = 40

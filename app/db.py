@@ -212,6 +212,17 @@ class Database:
                     (train_no, from_station_no, to_station_no, seat_types, dep_date, now, payload),
                 )
 
+    def clear_caches(self) -> dict[str, int]:
+        """清空所有线路的直达车次缓存与票价缓存。"""
+        with self._write_lock:
+            conn = self._connect()
+            with conn:
+                leg_count = conn.execute("SELECT COUNT(*) FROM leg_cache").fetchone()[0]
+                price_count = conn.execute("SELECT COUNT(*) FROM price_cache").fetchone()[0]
+                conn.execute("DELETE FROM leg_cache")
+                conn.execute("DELETE FROM price_cache")
+        return {"leg_cache_entries": int(leg_count), "price_cache_entries": int(price_count)}
+
     # ------------------------------------------------------------------
     # 任务
     # ------------------------------------------------------------------

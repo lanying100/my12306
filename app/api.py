@@ -9,7 +9,12 @@ from typing import Any
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 
-from .hubs import resolve_selected_hubs, smart_hub_cities
+from .hubs import (
+    default_hub_specs,
+    hub_display_label,
+    normalize_hub_mode,
+    resolve_selected_hubs,
+)
 from .search import SearchParams
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
@@ -67,19 +72,23 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
         except ValueError:
             return JSONResponse(status_code=400, content={"error": "出发日期格式应为 YYYY-MM-DD"})
         use_official = (qs.get("official") or "1").strip().lower() not in ("0", "false", "no", "off")
-        city_names, meta = smart_hub_cities(
-            index, place_a, place_b, day, crawler, config, use_official=use_official
+        refresh = (qs.get("refresh") or "").strip().lower() in ("1", "true", "yes", "on")
+        specs, meta = default_hub_specs(
+            index, place_a, place_b, day, crawler, config, use_official=use_official, refresh=refresh
         )
         hubs = [
             {
-                "value": city,
-                "name": city,
-                "kind": "city",
-                "city": city,
-                "station_count": len(index.by_city[city]),
-                "source": "smart",
+                "value": spec.key,
+                "name": spec.name,
+                "label": hub_display_label(index, spec),
+                "kind": spec.kind,
+                "city": spec.city,
+                "code": spec.place["query_code"] if spec.kind == "station" else None,
+                "station_count": spec.place.get("station_count", 1),
+                "official_stations": list(spec.official_stations),
+                "source": spec.source,
             }
-            for city in city_names
+            for spec in specs
         ]
         return {
             "from": place_a["name"],
@@ -138,9 +147,11 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
             hubs = ",".join(str(h).strip() for h in hubs if str(h).strip()) or None
         elif hubs is not None:
             hubs = str(hubs).strip() or None
-        hubs_mode = str(payload.get("hubs_mode") or "smart").strip().lower()
-        if hubs_mode not in ("smart", "selected", "all"):
-            hubs_mode = "smart"
+        raw_mode = payload.get("hubs_mode")
+        if raw_mode is None or not str(raw_mode).strip():
+            hubs_mode = "selected" if hubs else "official"
+        else:
+            hubs_mode = normalize_hub_mode(raw_mode)
 
         params = SearchParams(
             city_a=from_city,
@@ -187,6 +198,25 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
         if job["status"] == "error":
             return JSONResponse(status_code=409, content={"error": job.get("error") or "查询失败"})
         return JSONResponse(status_code=409, content={"error": "任务尚未完成"})
+
+    @app.post("/api/cache/clear")
+    def api_cache_clear():
+        try:
+            counts = db.clear_caches()
+        except Exception as exc:  # noqa: BLE001
+            return JSONResponse(status_code=500, content={"error": f"清空缓存失败: {exc}"})
+        official_cleared = 0
+        clear_official = getattr(crawler, "clear_caches", None)
+        if callable(clear_official):
+            try:
+                official_cleared = int(clear_official())
+            except Exception:  # noqa: BLE001 - 内存缓存清理失败不阻塞 SQLite 清理
+                official_cleared = 0
+        return {
+            "ok": True,
+            **counts,
+            "official_candidates_entries": official_cleared,
+        }
 
     @app.get("/api/health")
     def api_health():

@@ -34,6 +34,7 @@ class StationIndex:
             (
                 {
                     "name": st["name"],
+                    "code": st["code"],
                     "city": st["city"],
                     "is_city_name": st["name"] in self.by_city,
                 }

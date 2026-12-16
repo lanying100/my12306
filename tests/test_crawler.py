@@ -86,6 +86,37 @@ class TestRateLimiter(unittest.TestCase):
         self.assertEqual(clock.sleeps, [])
         self.assertEqual(clock.t, 0.0)
 
+    def test_adaptive_rate_steps_down_and_rate_limit_falls_to_min(self):
+        clock = FakeClock()
+        limiter = RateLimiter(rate_per_sec=2.0, burst=2.0, clock=clock.now, sleep=clock.sleep)
+        limiter.configure_adaptive(
+            start_rate=4.0,
+            min_rate=1.0,
+            step_interval=2,
+            step_factor=0.5,
+            capacity=1,
+        )
+        limiter.acquire()
+        self.assertEqual(clock.sleeps, [])
+        self.assertAlmostEqual(limiter.rate, 4.0, places=6)
+
+        limiter.acquire()
+        self.assertAlmostEqual(clock.t, 0.25, places=6)
+        self.assertAlmostEqual(limiter.rate, 2.0, places=6)
+
+        limiter.acquire()
+        self.assertAlmostEqual(clock.t, 0.75, places=6)
+
+        limiter.acquire()
+        self.assertAlmostEqual(clock.t, 1.25, places=6)
+        self.assertAlmostEqual(limiter.rate, 1.0, places=6)
+
+        limiter.on_rate_limit()
+        self.assertAlmostEqual(limiter.rate, 1.0, places=6)
+        before = clock.t
+        limiter.acquire()
+        self.assertAlmostEqual(clock.t - before, 1.0, places=6)
+
 
 class TestCrawlerHttp(unittest.TestCase):
     def setUp(self):
@@ -223,6 +254,47 @@ class TestCrawlerHttp(unittest.TestCase):
         self.assertIn("from_station_telecode=SHH", seen_urls[0])
         self.assertIn("to_station_telecode=KCN", seen_urls[0])
         self.assertIn("result_index=0", seen_urls[0])
+
+    def test_fetch_official_candidates_cache_and_error_not_cached(self):
+        config = make_config(self.tmp_path)
+        crawler = Crawler({}, {}, config, sleep=lambda s: None)
+        seen_urls = []
+
+        def fake_http_json(url, retries=4):
+            seen_urls.append(url)
+            return {"data": {"middleStationList": ["NKH#南京南"]}}
+
+        crawler.http_json = fake_http_json
+        first = crawler.fetch_official_candidates("SHH", "KCN", "2026-12-16")
+        second = crawler.fetch_official_candidates("SHH", "KCN", "2026-12-16")
+        self.assertEqual(first, second)
+        self.assertEqual(len(seen_urls), 1)
+        # 返回副本，修改结果不影响缓存
+        first.append({"code": "X", "name": "X"})
+        self.assertEqual(
+            crawler.fetch_official_candidates("SHH", "KCN", "2026-12-16"),
+            [{"code": "NKH", "name": "南京南"}],
+        )
+        # 不同日期重新请求
+        crawler.fetch_official_candidates("SHH", "KCN", "2026-12-17")
+        self.assertEqual(len(seen_urls), 2)
+
+        # 异常不写缓存，下次重试仍走网络
+        failing = Crawler({}, {}, config, sleep=lambda s: None)
+        calls = []
+
+        def flaky_http_json(url, retries=4):
+            calls.append(url)
+            if len(calls) == 1:
+                raise RuntimeError("网络失败")
+            return {"data": {"middleStationList": ["NKH#南京南"]}}
+
+        failing.http_json = flaky_http_json
+        with self.assertRaises(RuntimeError):
+            failing.fetch_official_candidates("SHH", "KCN", "2026-12-16")
+        result = failing.fetch_official_candidates("SHH", "KCN", "2026-12-16")
+        self.assertEqual(result, [{"code": "NKH", "name": "南京南"}])
+        self.assertEqual(len(calls), 2)
 
     def test_circuit_success_resets_consecutive_failures(self):
         clock = FakeClock()

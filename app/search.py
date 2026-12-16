@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import argparse
 import logging
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta
 from typing import Any, Mapping, Optional
@@ -12,10 +14,11 @@ from typing import Any, Mapping, Optional
 from .config import Config
 from .crawler import RateLimitError
 from .hubs import (
+    default_hub_specs,
     eligible_city_names,
     hub_from_city,
+    normalize_hub_mode,
     resolve_selected_hubs,
-    smart_hub_cities,
 )
 from .official import attach_official_compare
 from .station import StationIndex, city_rep_code
@@ -35,6 +38,16 @@ class SearchError(ValueError):
     """查询参数/地点解析等可读错误。"""
 
 
+def _close_thread_db(db) -> None:
+    """结束工作线程任务前关闭该线程的 SQLite 连接，避免 Windows 文件锁残留。"""
+    close = getattr(db, "close", None)
+    if callable(close):
+        try:
+            close()
+        except Exception:  # noqa: BLE001 - 关闭失败不影响结果
+            pass
+
+
 @dataclass
 class SearchParams:
     city_a: str
@@ -49,7 +62,7 @@ class SearchParams:
     price: bool = True
     compare_official: bool = False
     hubs: Optional[str] = None
-    hubs_mode: str = "smart"
+    hubs_mode: str = "official"
     workers: int = 2
     limit: int = 50
     no_cache: bool = False
@@ -84,7 +97,7 @@ class SearchParams:
             price=bool(price_val),
             compare_official=bool(get("compare_official", default=False)),
             hubs=hubs,
-            hubs_mode=str(get("hubs_mode", default="smart") or "smart").strip().lower(),
+            hubs_mode=normalize_hub_mode(get("hubs_mode", default="official")),
             workers=int(get("workers", default=2)),
             limit=int(get("limit", default=50)),
             no_cache=bool(get("no_cache", default=False)),
@@ -106,7 +119,7 @@ class SearchParams:
             price=not bool(getattr(ns, "no_price", False)),
             compare_official=bool(getattr(ns, "compare_official", False)),
             hubs=getattr(ns, "hubs", None),
-            hubs_mode=str(getattr(ns, "hubs_mode", "smart") or "smart").strip().lower(),
+            hubs_mode=normalize_hub_mode(getattr(ns, "hubs_mode", "official")),
             workers=int(getattr(ns, "workers", 2)),
             limit=int(getattr(ns, "limit", 50)),
             no_cache=bool(getattr(ns, "no_cache", False)),
@@ -149,7 +162,7 @@ class _FetchSkipped(Exception):
 
 
 class _Fetcher:
-    """区间键读取：DB 优先，缺失时按全局限速补抓并回写。"""
+    """区间键读取：DB 优先，缺失时按全局限速补抓并回写（线程安全）。"""
 
     def __init__(self, crawler, db, config, params, stats, errors):
         self.crawler = crawler
@@ -158,6 +171,12 @@ class _Fetcher:
         self.params = params
         self.stats = stats
         self.errors = errors
+        self.lock = threading.Lock()
+        self.missing: list[dict[str, Any]] = []
+
+    def add_missing(self, item: dict[str, Any]) -> None:
+        with self.lock:
+            self.missing.append(item)
 
     def get_legs(
         self, frm_code: str, to_code: str, day: str, phase: str, hub: str
@@ -167,28 +186,33 @@ class _Fetcher:
                 frm_code, to_code, day, self.config.leg_cache_ttl_hours
             )
             if cached is not None:
-                self.stats.cache_hits += 1
+                with self.lock:
+                    self.stats.cache_hits += 1
                 return cached
 
-        if self.stats.stop_fetching:
-            raise _FetchSkipped("rate_limited" if self.stats.rate_limited else "stopped")
-        if self.stats.online_requests >= self.config.max_online_requests_per_search:
-            self.stats.budget_exhausted = True
-            raise _FetchSkipped("budget")
+        with self.lock:
+            if self.stats.stop_fetching:
+                raise _FetchSkipped("rate_limited" if self.stats.rate_limited else "stopped")
+            if self.stats.online_requests >= self.config.max_online_requests_per_search:
+                self.stats.budget_exhausted = True
+                raise _FetchSkipped("budget")
+            self.stats.online_requests += 1
 
-        self.stats.online_requests += 1
         try:
             legs = self.crawler.query_raw_legs(frm_code, to_code, day)
         except RateLimitError as exc:
-            self.stats.rate_limited = True
-            self.stats.stop_fetching = True
-            self.errors.append({"phase": phase, "hub": hub, "date": day, "error": str(exc)})
+            with self.lock:
+                self.stats.rate_limited = True
+                self.stats.stop_fetching = True
+                self.errors.append({"phase": phase, "hub": hub, "date": day, "error": str(exc)})
             raise _FetchSkipped("rate_limited", str(exc))
         except Exception as exc:  # noqa: BLE001 - 单个区间失败记录后继续
-            self.errors.append({"phase": phase, "hub": hub, "date": day, "error": str(exc)})
+            with self.lock:
+                self.errors.append({"phase": phase, "hub": hub, "date": day, "error": str(exc)})
             raise _FetchSkipped("error", str(exc))
 
-        self.stats.network_fetches += 1
+        with self.lock:
+            self.stats.network_fetches += 1
         if not self.params.no_cache:
             try:
                 self.db.put_legs(frm_code, to_code, day, legs)
@@ -237,7 +261,9 @@ def _fetch_direct(
                 result = _filter_legs(legs2, allowed_from, allowed_to)
         return result
     except _FetchSkipped as exc:
-        missing.append({"phase": phase, "hub": hub_label, "date": day, "reason": exc.reason})
+        fetcher.add_missing(
+            {"phase": phase, "hub": hub_label, "date": day, "reason": exc.reason}
+        )
         return []
 
 
@@ -249,6 +275,8 @@ def _attach_prices(
     params: SearchParams,
     stats: _Stats,
     errors: list[dict[str, Any]],
+    workers: int = 1,
+    state_lock: Optional[threading.Lock] = None,
 ) -> None:
     groups: dict[tuple, list[dict[str, Any]]] = {}
     for plan in plans:
@@ -262,41 +290,105 @@ def _attach_prices(
             )
             groups.setdefault(key, []).append(leg)
 
-    for key, legs in groups.items():
+    lock = state_lock or threading.Lock()
+
+    def fetch_group(key: tuple, legs: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
         train_no, from_no, to_no, seat_types, dep_date = key
-        prices = None
         if not params.no_cache and not params.refresh:
             cached = db.get_price(
                 train_no, from_no, to_no, seat_types, dep_date, config.price_cache_ttl_minutes
             )
             if cached is not None:
-                prices = cached
-                stats.price_cache_hits += 1
-        if prices is None:
+                with lock:
+                    stats.price_cache_hits += 1
+                return cached
+        with lock:
             if stats.stop_fetching:
-                continue
+                return None
             if stats.online_requests >= config.max_online_requests_per_search:
                 stats.budget_exhausted = True
-                continue
+                return None
             stats.online_requests += 1
-            try:
-                prices = crawler.fetch_price(legs[0])
-            except RateLimitError as exc:
+        try:
+            prices = crawler.fetch_price(legs[0])
+        except RateLimitError as exc:
+            with lock:
                 stats.rate_limited = True
                 stats.stop_fetching = True
-                errors.append({"phase": "price", "train": train_no, "date": dep_date, "error": str(exc)})
-                continue
-            except Exception as exc:  # noqa: BLE001 - 单个票价失败不影响主流程
-                errors.append({"phase": "price", "train": train_no, "date": dep_date, "error": str(exc)})
-                continue
+                errors.append(
+                    {"phase": "price", "train": train_no, "date": dep_date, "error": str(exc)}
+                )
+            return None
+        except Exception as exc:  # noqa: BLE001 - 单个票价失败不影响主流程
+            with lock:
+                errors.append(
+                    {"phase": "price", "train": train_no, "date": dep_date, "error": str(exc)}
+                )
+            return None
+        with lock:
             stats.price_fetches += 1
-            if not params.no_cache:
-                try:
-                    db.put_price(train_no, from_no, to_no, seat_types, dep_date, prices)
-                except Exception as exc:  # noqa: BLE001
-                    logger.warning("写入 price_cache 失败: %s", exc)
-        for leg in legs:
-            leg["prices"] = prices
+        if not params.no_cache:
+            try:
+                db.put_price(train_no, from_no, to_no, seat_types, dep_date, prices)
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("写入 price_cache 失败: %s", exc)
+        return prices
+
+    def fetch_group_in_worker(key: tuple, legs: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+        try:
+            return fetch_group(key, legs)
+        finally:
+            _close_thread_db(db)
+
+    results: dict[tuple, Optional[dict[str, Any]]] = {}
+    if workers <= 1 or len(groups) <= 1:
+        for key, legs in groups.items():
+            results[key] = fetch_group(key, legs)
+    else:
+        with ThreadPoolExecutor(max_workers=min(workers, len(groups))) as pool:
+            futures = {
+                pool.submit(fetch_group_in_worker, key, legs): key
+                for key, legs in groups.items()
+            }
+            for future in as_completed(futures):
+                results[futures[future]] = future.result()
+    for key, legs in groups.items():
+        prices = results.get(key)
+        if prices is not None:
+            for leg in legs:
+                leg["prices"] = prices
+
+
+def _adaptive_profile(config: Config, hub_count: int) -> dict[str, Any]:
+    """按候选换乘点数量选择并发数和起始速率档位。"""
+    if not getattr(config, "adaptive_rate_enabled", True):
+        rate = max(0.05, float(getattr(config, "rate_per_sec", 2.0)))
+        return {
+            "tier": "fixed",
+            "workers": 1,
+            "start_rate": rate,
+            "min_rate": rate,
+            "step_interval": 0,
+        }
+    if hub_count <= int(getattr(config, "adaptive_small_hubs", 5)):
+        tier = "small"
+        workers = int(getattr(config, "adaptive_small_workers", 3))
+        start_rate = float(getattr(config, "adaptive_small_rate", 5.0))
+    elif hub_count <= int(getattr(config, "adaptive_medium_hubs", 15)):
+        tier = "medium"
+        workers = int(getattr(config, "adaptive_medium_workers", 3))
+        start_rate = float(getattr(config, "adaptive_medium_rate", 4.0))
+    else:
+        tier = "large"
+        workers = int(getattr(config, "adaptive_large_workers", 2))
+        start_rate = float(getattr(config, "adaptive_large_rate", 3.0))
+    return {
+        "tier": tier,
+        "workers": max(1, workers),
+        "start_rate": max(0.05, start_rate),
+        "min_rate": max(0.05, float(getattr(config, "adaptive_min_rate", 1.5))),
+        "step_interval": max(0, int(getattr(config, "adaptive_step_interval", 10))),
+    }
 
 
 def search_transfers(
@@ -333,37 +425,100 @@ def search_transfers(
     started = time.time()
     stats = _Stats()
     errors: list[dict[str, Any]] = []
-    missing: list[dict[str, Any]] = []
     fetcher = _Fetcher(crawler, db, config, params, stats, errors)
+    missing = fetcher.missing
 
-    # 候选中转点：默认智能候选（经纬度走廊 + 官方候选），可指定全部城市或手动选择
+    # 候选中转点：默认使用 12306 官方中转车站，失败/为空回退经纬度走廊；
+    # 也可指定全部城市（hubs_mode=all）或手动选择（传入 hubs）。
     all_hubs = eligible_city_names(index, place_a, place_b)
+    mode = normalize_hub_mode(params.hubs_mode)
     hub_meta: dict[str, Any] = {
-        "hub_mode": "smart",
+        "hub_mode": "official",
         "total_candidates": len(all_hubs),
-        "corridor_count": len(all_hubs),
+        "candidate_source": "official",
+        "corridor_count": 0,
         "official_count": 0,
-        "official_added": 0,
+        "official_station_count": 0,
         "official_error": None,
+        "fallback": False,
         "coord_missing": False,
     }
     if params.hubs:
         hub_specs, unknown = resolve_selected_hubs(index, params.hubs)
         if unknown:
             raise SearchError(f"存在未知的中转城市或车站: {'、'.join(unknown)}")
-        hub_meta["hub_mode"] = "smart" if str(params.hubs_mode).lower() == "smart" else "selected"
+        hub_meta["hub_mode"] = "official" if mode == "official" else "selected"
+        hub_meta["candidate_source"] = "selected"
         hub_meta["corridor_count"] = 0
         hub_meta["total_candidates"] = len(all_hubs)
-    elif str(params.hubs_mode or "smart").lower() == "all":
+    elif mode == "none":
+        # 未选择中转点：只查询直达车次
+        hub_specs = []
+        hub_meta["hub_mode"] = "none"
+        hub_meta["candidate_source"] = "none"
+        hub_meta["corridor_count"] = 0
+        hub_meta["official_count"] = 0
+        hub_meta["official_station_count"] = 0
+        hub_meta["fallback"] = False
+    elif mode == "all":
         hub_specs = [hub_from_city(index, c, source="all") for c in all_hubs]
         hub_meta["hub_mode"] = "all"
+        hub_meta["candidate_source"] = "all"
     else:
-        city_names, meta = smart_hub_cities(
-            index, place_a, place_b, day, crawler, config, use_official=True
+        hub_specs, meta = default_hub_specs(
+            index, place_a, place_b, day, crawler, config, use_official=True, refresh=params.refresh
         )
-        hub_specs = [hub_from_city(index, c, source="smart") for c in city_names]
         hub_meta.update(meta)
+        hub_meta["hub_mode"] = "official"
     hub_by_key = {spec.key: spec for spec in hub_specs}
+
+    # 自适应限速：按候选换乘点数量分档设置并发数和起始速率，先快后慢
+    profile = _adaptive_profile(config, len(hub_specs))
+    limiter = getattr(crawler, "rate_limiter", None)
+    if (
+        profile["tier"] != "fixed"
+        and limiter is not None
+        and hasattr(limiter, "configure_adaptive")
+    ):
+        limiter.configure_adaptive(
+            start_rate=profile["start_rate"],
+            min_rate=profile["min_rate"],
+            step_interval=profile["step_interval"],
+            step_factor=float(getattr(config, "adaptive_step_factor", 0.75)),
+            capacity=max(
+                float(getattr(config, "rate_burst", 2.0)), float(profile["workers"])
+            ),
+        )
+    workers = max(1, int(profile["workers"]))
+
+    def run_fetch_tasks(items, worker_fn, key_fn, stage: str, label: str):
+        total = len(items)
+        if total == 0:
+            return {}
+        results: dict[Any, list[dict[str, Any]]] = {}
+        if workers <= 1 or total == 1:
+            done = 0
+            for item in items:
+                results[key_fn(item)] = worker_fn(item)
+                done += 1
+                if done % 5 == 0 or done == total:
+                    emit(stage, label, done, total)
+            return results
+        def run_in_worker(item):
+            try:
+                return worker_fn(item)
+            finally:
+                _close_thread_db(db)
+
+        with ThreadPoolExecutor(max_workers=min(workers, total)) as pool:
+            future_map = {pool.submit(run_in_worker, item): key_fn(item) for item in items}
+            done = 0
+            for future in as_completed(future_map):
+                results[future_map[future]] = future.result()
+                done += 1
+                if done % 5 == 0 or done == total:
+                    emit(stage, label, done, total)
+        return results
 
     # 直达
     emit("直达", "查询 出发地 -> 到达地 直达车次", 0, 1)
@@ -374,15 +529,15 @@ def search_transfers(
     # 阶段 1：A -> 各候选枢纽
     hub_total = len(hub_specs)
     emit("阶段1/2", "查询 出发地 -> 各候选换乘点", 0, hub_total)
-    legs_in_map: dict[str, list[dict[str, Any]]] = {}
-    done = 0
-    for spec in hub_specs:
-        legs_in_map[spec.key] = _fetch_direct(
+    legs_in_map: dict[str, list[dict[str, Any]]] = run_fetch_tasks(
+        hub_specs,
+        lambda spec: _fetch_direct(
             fetcher, index, place_a, spec.place, day, "A->H", spec.label, missing
-        )
-        done += 1
-        if done % 25 == 0 or done == hub_total:
-            emit("阶段1/2", "查询 出发地 -> 各候选换乘点", done, hub_total)
+        ),
+        lambda spec: spec.key,
+        "阶段1/2",
+        "查询 出发地 -> 各候选换乘点",
+    )
 
     # 阶段 2：H -> B（按 A->H 到达日期自适应，含跨零点等待）
     job_set: set[tuple[str, str]] = set()
@@ -396,16 +551,22 @@ def search_transfers(
                 job_set.add((hub_key, (arr_date + timedelta(days=1)).strftime("%Y-%m-%d")))
     jobs = sorted(job_set)
     emit("阶段2/2", "查询 各候选换乘点 -> 到达地", 0, len(jobs))
-    legs_out_map: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    done = 0
-    for hub_key, d in jobs:
-        spec = hub_by_key[hub_key]
-        legs_out_map[(hub_key, d)] = _fetch_direct(
-            fetcher, index, spec.place, place_b, d, "H->B", spec.label, missing
-        )
-        done += 1
-        if done % 25 == 0 or done == len(jobs):
-            emit("阶段2/2", "查询 各候选换乘点 -> 到达地", done, len(jobs))
+    legs_out_map: dict[tuple[str, str], list[dict[str, Any]]] = run_fetch_tasks(
+        jobs,
+        lambda job: _fetch_direct(
+            fetcher,
+            index,
+            hub_by_key[job[0]].place,
+            place_b,
+            job[1],
+            "H->B",
+            hub_by_key[job[0]].label,
+            missing,
+        ),
+        lambda job: job,
+        "阶段2/2",
+        "查询 各候选换乘点 -> 到达地",
+    )
 
     # 完全没有可用数据时的错误提示
     if stats.available_keys == 0:
@@ -442,7 +603,17 @@ def search_transfers(
         emit("收尾", "补充实时票价与余票", 0, 1)
         target = priced_pool[: params.price_top] if params.sort != "price" else priced_pool
         if target:
-            _attach_prices(target, crawler, db, config, params, stats, errors)
+            _attach_prices(
+                target,
+                crawler,
+                db,
+                config,
+                params,
+                stats,
+                errors,
+                workers=workers,
+                state_lock=fetcher.lock,
+            )
         if params.sort == "price":
             real_plans = sorted(
                 priced_pool,
@@ -468,10 +639,12 @@ def search_transfers(
         "stations_to": place_b["station_count"],
         "hub_cities_total": len(all_hubs),
         "hub_cities_queried": len(hub_specs),
-        "hub_mode": hub_meta.get("hub_mode", "smart"),
+        "hub_mode": hub_meta.get("hub_mode", "official"),
+        "hub_candidate_source": hub_meta.get("candidate_source", "official"),
+        "hub_fallback": bool(hub_meta.get("fallback", False)),
         "hub_corridor_count": hub_meta.get("corridor_count", 0),
         "hub_official_count": hub_meta.get("official_count", 0),
-        "hub_official_added": hub_meta.get("official_added", 0),
+        "hub_official_station_count": hub_meta.get("official_station_count", 0),
         "hub_official_error": hub_meta.get("official_error"),
         "hub_coord_missing": hub_meta.get("coord_missing", False),
         "requests": {"phase1_A_to_H": len(hub_specs), "phase2_H_to_B": len(jobs)},
@@ -495,6 +668,12 @@ def search_transfers(
         "price_cache_hits": stats.price_cache_hits,
         "price_fetches": stats.price_fetches,
         "rate_limited": stats.rate_limited,
+        "adaptive_tier": profile["tier"],
+        "workers": workers,
+        "rate_start_per_sec": round(float(profile["start_rate"]), 2),
+        "rate_end_per_sec": round(
+            float(getattr(limiter, "rate", profile["start_rate"])), 2
+        ),
         "elapsed_sec": round(time.time() - started, 1),
     }
 
@@ -505,7 +684,7 @@ def search_transfers(
         "same_train_plans": same_train_plans,
     }
 
-    if params.compare_official:
+    if params.compare_official and hub_specs:
         emit("收尾", "对比 12306 官方中转结果", 0, 1)
         try:
             attach_official_compare(

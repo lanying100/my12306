@@ -9,9 +9,9 @@ if str(ROOT) not in sys.path:
 from app.config import Config  # noqa: E402
 from app.geo import corridor_keep, haversine_km  # noqa: E402
 from app.hubs import (  # noqa: E402
+    default_hub_specs,
     eligible_city_names,
     resolve_selected_hubs,
-    smart_hub_cities,
 )
 from app.station import StationIndex  # noqa: E402
 
@@ -112,52 +112,121 @@ class TestHubSelection(unittest.TestCase):
         self.assertEqual([s.key for s in specs], ["city:南京"])
         self.assertEqual(unknown, ["不存在市", "不存在站"])
 
-    def test_smart_hubs_corridor_plus_official(self):
-        config = Config(
-            data_dir=Path("."),
-            corridor_detour_ratio=1.5,
-            corridor_margin_km=150.0,
-            official_hubs_enabled=True,
+    def test_prefixed_tokens_are_unambiguous(self):
+        specs, unknown = resolve_selected_hubs(
+            self.index, ["city:南京", "station:HZH", "station:NKH"]
         )
+        self.assertEqual(unknown, [])
+        # 城市聚合覆盖同城具体车站；station:HZH 是杭州站而非杭州城市
+        self.assertEqual([s.key for s in specs], ["city:南京", "station:HZH"])
+        self.assertEqual(specs[0].kind, "city")
+        self.assertEqual(specs[0].place["allowed_codes"], {"NJH", "NKH"})
+        self.assertEqual(specs[1].name, "杭州")
+        self.assertEqual(specs[1].city, "杭州")
+        self.assertEqual(specs[1].kind, "station")
+        self.assertEqual(specs[1].place["allowed_codes"], {"HZH"})
+
+        specs, unknown = resolve_selected_hubs(
+            self.index, ["station:UNKNOWN", "city:不存在市", "station:NKH"]
+        )
+        self.assertEqual([s.key for s in specs], ["station:NKH"])
+        self.assertEqual(unknown, ["station:UNKNOWN", "city:不存在市"])
+
+    def test_default_hubs_use_official_cities_aggregated(self):
+        config = Config(data_dir=Path("."), official_hubs_enabled=True)
         crawler = FakeCrawler(
             entries=[
+                {"code": "NKH", "name": "南京南"},
+                {"code": "HZH", "name": "杭州"},
                 {"code": "BJP", "name": "北京"},
-                {"code": "NCH", "name": "南昌"},
+                {"code": "NKH", "name": "南京南"},
+                {"code": "SHH", "name": "上海"},
+                {"code": "XXX", "name": "不存在站"},
             ]
         )
-        hubs, meta = smart_hub_cities(
+        specs, meta = default_hub_specs(
             self.index, self.place_a, self.place_b, "2026-12-16", crawler, config
         )
         self.assertEqual(len(crawler.calls), 1)
-        # 走廊保留南京/南昌/杭州，官方补充北京
-        self.assertIn("南京", hubs)
-        self.assertIn("南昌", hubs)
-        self.assertIn("北京", hubs)
-        self.assertEqual(meta["official_added"], 1)
+        self.assertEqual(
+            [s.key for s in specs],
+            ["city:南京", "city:杭州", "city:北京"],
+        )
+        expected_official_stations = {
+            "city:南京": ("南京南",),
+            "city:杭州": ("杭州",),
+            "city:北京": ("北京",),
+        }
+        for spec in specs:
+            self.assertEqual(spec.kind, "city")
+            self.assertEqual(spec.source, "official")
+            self.assertEqual(spec.official_stations, expected_official_stations[spec.key])
+        self.assertEqual(specs[0].place["allowed_codes"], {"NJH", "NKH"})
+        self.assertEqual(meta["candidate_source"], "official")
+        self.assertEqual(meta["official_count"], 3)
+        self.assertEqual(meta["official_station_count"], 3)
+        self.assertEqual(meta["corridor_count"], 0)
         self.assertEqual(meta["total_candidates"], 6)
+        self.assertFalse(meta["fallback"])
         self.assertFalse(meta["coord_missing"])
         self.assertIsNone(meta["official_error"])
 
-    def test_smart_hubs_official_failure_degrades_to_corridor(self):
+    def test_official_stations_same_city_merge_into_one_candidate(self):
         config = Config(data_dir=Path("."), official_hubs_enabled=True)
-        crawler = FakeCrawler(error=RuntimeError("官方接口失败"))
-        hubs, meta = smart_hub_cities(
+        crawler = FakeCrawler(
+            entries=[
+                {"code": "NKH", "name": "南京南"},
+                {"code": "NJH", "name": "南京"},
+            ]
+        )
+        specs, meta = default_hub_specs(
             self.index, self.place_a, self.place_b, "2026-12-16", crawler, config
         )
-        self.assertIn("南京", hubs)
-        self.assertNotIn("北京", hubs)
-        self.assertEqual(meta["official_added"], 0)
+        self.assertEqual([s.key for s in specs], ["city:南京"])
+        self.assertEqual(specs[0].kind, "city")
+        self.assertEqual(specs[0].official_stations, ("南京南", "南京"))
+        self.assertEqual(specs[0].place["allowed_codes"], {"NJH", "NKH"})
+        self.assertEqual(meta["official_count"], 1)
+        self.assertEqual(meta["official_station_count"], 2)
+
+    def test_default_hubs_official_failure_degrades_to_corridor(self):
+        config = Config(data_dir=Path("."), official_hubs_enabled=True)
+        crawler = FakeCrawler(error=RuntimeError("官方接口失败"))
+        specs, meta = default_hub_specs(
+            self.index, self.place_a, self.place_b, "2026-12-16", crawler, config
+        )
+        keys = [s.key for s in specs]
+        self.assertIn("city:南京", keys)
+        self.assertNotIn("city:北京", keys)
+        self.assertTrue(all(s.kind == "city" and s.source == "corridor" for s in specs))
+        self.assertEqual(meta["candidate_source"], "corridor_fallback")
+        self.assertTrue(meta["fallback"])
+        self.assertEqual(meta["official_count"], 0)
+        self.assertEqual(meta["official_station_count"], 0)
+        self.assertGreater(meta["corridor_count"], 0)
         self.assertIn("官方接口失败", meta["official_error"])
 
-    def test_smart_hubs_official_disabled(self):
+    def test_default_hubs_official_disabled(self):
         config = Config(data_dir=Path("."), official_hubs_enabled=False)
         crawler = FakeCrawler(entries=[{"code": "BJP", "name": "北京"}])
-        hubs, meta = smart_hub_cities(
+        specs, meta = default_hub_specs(
             self.index, self.place_a, self.place_b, "2026-12-16", crawler, config
         )
         self.assertEqual(crawler.calls, [])
-        self.assertNotIn("北京", hubs)
+        self.assertNotIn("city:北京", [s.key for s in specs])
+        self.assertTrue(meta["fallback"])
+        self.assertEqual(meta["candidate_source"], "corridor_fallback")
         self.assertIsNone(meta["official_error"])
+
+    def test_default_hubs_empty_official_degrades_to_corridor(self):
+        config = Config(data_dir=Path("."), official_hubs_enabled=True)
+        crawler = FakeCrawler(entries=[])
+        specs, meta = default_hub_specs(
+            self.index, self.place_a, self.place_b, "2026-12-16", crawler, config
+        )
+        self.assertTrue(specs)
+        self.assertTrue(meta["fallback"])
+        self.assertEqual(meta["candidate_source"], "corridor_fallback")
 
 
 if __name__ == "__main__":
