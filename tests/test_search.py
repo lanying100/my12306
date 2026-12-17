@@ -499,18 +499,20 @@ class SearchTestCase(unittest.TestCase):
     def test_adaptive_profile_by_hub_count(self):
         small = _adaptive_profile(self.config, 3)
         self.assertEqual(small["tier"], "small")
-        self.assertEqual(small["workers"], 3)
-        self.assertAlmostEqual(small["start_rate"], 5.0)
+        self.assertEqual(small["workers"], 4)
+        self.assertAlmostEqual(small["start_rate"], 6.0)
+        self.assertEqual(small["recover_interval"], 20)
+        self.assertAlmostEqual(small["recover_step"], 0.5)
 
         medium = _adaptive_profile(self.config, 10)
         self.assertEqual(medium["tier"], "medium")
-        self.assertEqual(medium["workers"], 3)
-        self.assertAlmostEqual(medium["start_rate"], 4.0)
+        self.assertEqual(medium["workers"], 4)
+        self.assertAlmostEqual(medium["start_rate"], 5.0)
 
         large = _adaptive_profile(self.config, 30)
         self.assertEqual(large["tier"], "large")
-        self.assertEqual(large["workers"], 2)
-        self.assertAlmostEqual(large["start_rate"], 3.0)
+        self.assertEqual(large["workers"], 3)
+        self.assertAlmostEqual(large["start_rate"], 4.0)
         self.assertAlmostEqual(large["min_rate"], 1.5)
 
         fixed_cfg = Config(
@@ -523,6 +525,8 @@ class SearchTestCase(unittest.TestCase):
         self.assertEqual(fixed["tier"], "fixed")
         self.assertEqual(fixed["workers"], 1)
         self.assertAlmostEqual(fixed["start_rate"], 2.0)
+        self.assertEqual(fixed["recover_interval"], 0)
+        self.assertAlmostEqual(fixed["recover_step"], 0.0)
 
     def test_clear_all_caches(self):
         self.db.put_legs("AAA", "BBB", DAY, [])

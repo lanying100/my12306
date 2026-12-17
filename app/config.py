@@ -59,19 +59,21 @@ class Config:
     corridor_margin_km: float = 150.0
     official_hubs_enabled: bool = True
     official_candidates_cache_minutes: float = 30.0
-    # 自适应限速与并发抓取：按候选换乘点数量分档，先快后慢
+    # 自适应限速与并发抓取：按候选换乘点数量分档，先快后慢，成功时逐步恢复
     adaptive_rate_enabled: bool = True
     adaptive_small_hubs: int = 5
     adaptive_medium_hubs: int = 15
-    adaptive_small_workers: int = 3
-    adaptive_medium_workers: int = 3
-    adaptive_large_workers: int = 2
-    adaptive_small_rate: float = 5.0
-    adaptive_medium_rate: float = 4.0
-    adaptive_large_rate: float = 3.0
+    adaptive_small_workers: int = 4
+    adaptive_medium_workers: int = 4
+    adaptive_large_workers: int = 3
+    adaptive_small_rate: float = 6.0
+    adaptive_medium_rate: float = 5.0
+    adaptive_large_rate: float = 4.0
     adaptive_min_rate: float = 1.5
-    adaptive_step_interval: int = 10
-    adaptive_step_factor: float = 0.75
+    adaptive_step_interval: int = 20
+    adaptive_step_factor: float = 0.9
+    adaptive_recover_interval: int = 20
+    adaptive_recover_step: float = 0.5
 
     def __post_init__(self) -> None:
         self.data_dir = Path(self.data_dir)
@@ -107,16 +109,22 @@ class Config:
             adaptive_rate_enabled=_env_bool("MY12306_ADAPTIVE_RATE", True),
             adaptive_small_hubs=max(0, _env_int("MY12306_ADAPTIVE_SMALL_HUBS", 5)),
             adaptive_medium_hubs=max(0, _env_int("MY12306_ADAPTIVE_MEDIUM_HUBS", 15)),
-            adaptive_small_workers=max(1, _env_int("MY12306_ADAPTIVE_SMALL_WORKERS", 3)),
-            adaptive_medium_workers=max(1, _env_int("MY12306_ADAPTIVE_MEDIUM_WORKERS", 3)),
-            adaptive_large_workers=max(1, _env_int("MY12306_ADAPTIVE_LARGE_WORKERS", 2)),
-            adaptive_small_rate=max(0.05, _env_float("MY12306_ADAPTIVE_SMALL_RATE", 5.0)),
-            adaptive_medium_rate=max(0.05, _env_float("MY12306_ADAPTIVE_MEDIUM_RATE", 4.0)),
-            adaptive_large_rate=max(0.05, _env_float("MY12306_ADAPTIVE_LARGE_RATE", 3.0)),
+            adaptive_small_workers=max(1, _env_int("MY12306_ADAPTIVE_SMALL_WORKERS", 4)),
+            adaptive_medium_workers=max(1, _env_int("MY12306_ADAPTIVE_MEDIUM_WORKERS", 4)),
+            adaptive_large_workers=max(1, _env_int("MY12306_ADAPTIVE_LARGE_WORKERS", 3)),
+            adaptive_small_rate=max(0.05, _env_float("MY12306_ADAPTIVE_SMALL_RATE", 6.0)),
+            adaptive_medium_rate=max(0.05, _env_float("MY12306_ADAPTIVE_MEDIUM_RATE", 5.0)),
+            adaptive_large_rate=max(0.05, _env_float("MY12306_ADAPTIVE_LARGE_RATE", 4.0)),
             adaptive_min_rate=max(0.05, _env_float("MY12306_ADAPTIVE_MIN_RATE", 1.5)),
-            adaptive_step_interval=max(0, _env_int("MY12306_ADAPTIVE_STEP_INTERVAL", 10)),
+            adaptive_step_interval=max(0, _env_int("MY12306_ADAPTIVE_STEP_INTERVAL", 20)),
             adaptive_step_factor=min(
-                1.0, max(0.1, _env_float("MY12306_ADAPTIVE_STEP_FACTOR", 0.75))
+                1.0, max(0.1, _env_float("MY12306_ADAPTIVE_STEP_FACTOR", 0.9))
+            ),
+            adaptive_recover_interval=max(
+                0, _env_int("MY12306_ADAPTIVE_RECOVER_INTERVAL", 20)
+            ),
+            adaptive_recover_step=max(
+                0.0, _env_float("MY12306_ADAPTIVE_RECOVER_STEP", 0.5)
             ),
         )
 

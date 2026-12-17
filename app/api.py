@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
+from starlette.concurrency import run_in_threadpool
 
+from .crawler import RateLimitError
 from .hubs import (
     default_hub_specs,
     hub_display_label,
@@ -18,6 +21,7 @@ from .hubs import (
 from .search import SearchParams
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+logger = logging.getLogger(__name__)
 
 
 def _int_field(payload: dict[str, Any], name: str, default: int, lo: int, hi: int, label: str) -> int:
@@ -39,6 +43,10 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
     @app.get("/")
     def index_page():
         return FileResponse(WEB_DIR / "index.html")
+
+    @app.get("/pinyin_data.js")
+    def pinyin_data():
+        return FileResponse(WEB_DIR / "pinyin_data.js", media_type="application/javascript")
 
     @app.get("/api/cities")
     def api_cities():
@@ -198,6 +206,79 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
         if job["status"] == "error":
             return JSONResponse(status_code=409, content={"error": job.get("error") or "查询失败"})
         return JSONResponse(status_code=409, content={"error": "任务尚未完成"})
+
+    def _query_prices_sync(raw_legs: list[Any]) -> dict[str, Any]:
+        """同步执行票价查询；由接口放到线程池，避免阻塞事件循环。"""
+        results: list[dict[str, Any]] = []
+        for raw in raw_legs:
+            if not isinstance(raw, dict):
+                results.append({"prices": {}, "error": "车次参数格式错误"})
+                continue
+            leg = {
+                key: str(raw.get(key) or "").strip()
+                for key in (
+                    "train_no",
+                    "from_station_no",
+                    "to_station_no",
+                    "seat_types",
+                    "dep_date",
+                )
+            }
+            if not all(leg.values()):
+                results.append({"prices": {}, "error": "缺少车次票价参数"})
+                continue
+            try:
+                cached = db.get_price(
+                    leg["train_no"],
+                    leg["from_station_no"],
+                    leg["to_station_no"],
+                    leg["seat_types"],
+                    leg["dep_date"],
+                    config.price_cache_ttl_minutes,
+                )
+            except Exception:  # noqa: BLE001 - 缓存读取失败时回退在线查询
+                cached = None
+            if cached:
+                results.append({"prices": cached, "cached": True})
+                continue
+            try:
+                prices = crawler.fetch_price(leg)
+            except RateLimitError as exc:
+                results.append({"prices": {}, "error": str(exc)})
+                continue
+            except Exception as exc:  # noqa: BLE001 - 单个区间失败不影响其他区间
+                results.append(
+                    {"prices": {}, "error": f"票价查询失败：{type(exc).__name__}: {exc}"}
+                )
+                continue
+            if prices:
+                try:
+                    db.put_price(
+                        leg["train_no"],
+                        leg["from_station_no"],
+                        leg["to_station_no"],
+                        leg["seat_types"],
+                        leg["dep_date"],
+                        prices,
+                    )
+                except Exception as exc:  # noqa: BLE001 - 写缓存失败不影响返回
+                    logger.warning("写入 price_cache 失败: %s", exc)
+            results.append({"prices": prices or {}})
+        return {"legs": results}
+
+    @app.post("/api/price")
+    async def api_price(request: Request):
+        """按需查询指定车次区间的实时票价，优先读取票价缓存并回写。"""
+        try:
+            payload = await request.json()
+        except Exception:  # noqa: BLE001
+            return JSONResponse(status_code=400, content={"error": "请求体必须是 JSON"})
+        raw_legs = payload.get("legs") if isinstance(payload, dict) else None
+        if not isinstance(raw_legs, list) or not raw_legs:
+            return JSONResponse(status_code=400, content={"error": "缺少要查询票价的车次"})
+        if len(raw_legs) > 60:
+            return JSONResponse(status_code=400, content={"error": "一次最多查询 60 段车次"})
+        return await run_in_threadpool(_query_prices_sync, raw_legs)
 
     @app.post("/api/cache/clear")
     def api_cache_clear():

@@ -147,22 +147,55 @@
   .stat .sub { font-size: 11.5px; color: #94a3b8; margin-top: 2px; }
   /* 工具栏 */
   .result-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
-  .tabs { display: flex; gap: 6px; background: #f1f5f9; padding: 3px; border-radius: 9px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; background: transparent; padding: 0; border-radius: 9px; }
   .tab {
-    border: none; background: transparent; padding: 6px 14px; border-radius: 7px;
-    font-size: 13px; color: #475569; cursor: pointer; font-weight: 500;
+    border: 1px solid transparent; background: #f8fafc; padding: 6px 12px; border-radius: 8px;
+    font-size: 13px; color: #475569; cursor: pointer; font-weight: 600;
+    transition: background .15s, color .15s, border-color .15s, box-shadow .15s;
   }
-  .tab.active { background: #fff; color: #1d4ed8; box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+  .tab:hover { filter: brightness(.97); }
+  #kindTabs .tab[data-kind="all"] { --tab-color: #2563eb; --tab-bg: #eff6ff; --tab-border: #bfdbfe; --tab-count-bg: #dbeafe; }
+  #kindTabs .tab[data-kind="直达"] { --tab-color: #0369a1; --tab-bg: #e0f2fe; --tab-border: #7dd3fc; --tab-count-bg: #bae6fd; }
+  #kindTabs .tab[data-kind="同站换乘"] { --tab-color: #15803d; --tab-bg: #ecfdf3; --tab-border: #86efac; --tab-count-bg: #bbf7d0; }
+  #kindTabs .tab[data-kind="同城换乘"] { --tab-color: #c2410c; --tab-bg: #fff4e5; --tab-border: #fdba74; --tab-count-bg: #fed7aa; }
+  #kindTabs .tab {
+    color: var(--tab-color); background: var(--tab-bg); border-color: var(--tab-border);
+  }
+  .tab.active { box-shadow: 0 1px 3px rgba(15, 23, 42, .12); }
+  #kindTabs .tab.active {
+    background: var(--tab-color); color: #fff; border-color: var(--tab-color);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, .16);
+  }
   .tab-count {
     display: inline-block; margin-left: 4px; padding: 0 6px; min-width: 18px;
     border-radius: 999px; background: #e2e8f0; color: #475569;
     font-size: 11.5px; font-weight: 700; line-height: 18px; text-align: center;
     font-variant-numeric: tabular-nums;
   }
-  .tab.active .tab-count { background: #dbeafe; color: #1d4ed8; }
+  #kindTabs .tab .tab-count { background: var(--tab-count-bg); color: var(--tab-color); }
+  #kindTabs .tab.active .tab-count { background: rgba(255, 255, 255, .26); color: #fff; }
+  .source-tag {
+    display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px;
+    border: 1px solid; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+    line-height: 1.5; white-space: nowrap;
+  }
+  .source-tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .source-tag.official { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
+  .source-tag.extra { color: #7e22ce; background: #faf5ff; border-color: #d8b4fe; }
   .toolbar-right { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
   .toolbar-right .mini-input { width: 170px; height: 32px; font-size: 13px; }
   .toolbar-right select { height: 32px; padding: 0 8px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; color: #334155; background: #fff; }
+  .toolbar-right #filterStation { min-width: 128px; max-width: 170px; }
+  .filter-chip {
+    height: 32px; padding: 0 12px; border: 1px solid #cbd5e1; border-radius: 999px;
+    background: #fff; color: #475569; font-size: 13px; cursor: pointer; white-space: nowrap;
+    transition: background .15s, border-color .15s, color .15s;
+  }
+  .filter-chip:hover { border-color: #93c5fd; color: #1d4ed8; }
+  .filter-chip.active { background: #eff6ff; border-color: #60a5fa; color: #1d4ed8; font-weight: 600; }
+  .price-progress { padding: 10px 12px; margin-bottom: 10px; background: #f8fbff; border: 1px solid #dbeafe; border-radius: 10px; }
+  .price-progress-head { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: #334155; margin-bottom: 6px; }
+  .price-progress-head .count { color: #64748b; font-variant-numeric: tabular-nums; }
   /* 表格 */
   .table-wrap { overflow-x: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
   table { border-collapse: collapse; width: 100%; min-width: 1050px; }
@@ -235,15 +268,21 @@
   .leg-tickets-line .train-label { font-size: 12px; font-weight: 700; color: #1d4ed8; white-space: nowrap; }
   .leg-tickets-line .tickets { max-width: none; }
   .empty-card { padding: 24px 10px; text-align: center; color: #94a3b8; font-size: 13px; border: 1px dashed #e2e8f0; border-radius: 10px; }
+  .load-more-wrap { display: flex; justify-content: center; padding: 4px 0 2px; }
+  .pager { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 10px 0 4px; }
+  .pager-info { font-size: 13px; color: #64748b; font-variant-numeric: tabular-nums; }
+  .pager .ghost-btn:disabled { opacity: .45; cursor: not-allowed; }
   .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 12px; font-weight: 600; white-space: nowrap; }
   .badge.same { background: #e8f7ee; color: #15803d; }
   .badge.city { background: #fff4e5; color: #b45309; }
   .badge.train { background: #e8f0fe; color: #1d4ed8; }
   .badge.direct { background: #e0f2fe; color: #0369a1; }
-  .plan-foot.direct-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 18px; }
+  .plan-foot.direct-foot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 18px; text-align: center; }
   .plan-foot.direct-foot .leg-tickets-line { flex-wrap: wrap; }
   .price { white-space: nowrap; font-weight: 700; color: #b45309; font-variant-numeric: tabular-nums; }
   .price.none { color: #cbd5e1; font-weight: 400; }
+  .price-chip.price-loading { color: #64748b; background: #f8fafc; }
+  .price-chip.price-error { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
   .tickets { display: flex; flex-wrap: wrap; gap: 4px; max-width: 260px; }
   .ticket {
     display: inline-block; font-size: 11.5px; padding: 1px 6px; border-radius: 5px;
@@ -261,31 +300,53 @@
   .price-chip b { color: #b45309; font-weight: 600; }
   .price-chip.selected { border-color: #93c5fd; background: #eff6ff; }
   .seat-group { margin-top: 8px; font-size: 12px; color: #64748b; }
-  /* 换乘中转点选择 */
-  .hub-picker { margin-top: 14px; border-top: 1px solid #e2e8f0; padding-top: 12px; }
-  .hub-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
+  /* 换乘中转点选择（紧凑布局） */
+  .hub-picker { margin-top: 10px; border-top: 1px solid #e2e8f0; padding-top: 9px; }
+  .hub-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
   .hub-title { font-size: 13px; font-weight: 600; color: #0f172a; }
   .hub-count { font-size: 12px; color: #2563eb; }
-  .hub-actions { margin-left: auto; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-  .inline-check { display: flex; align-items: center; gap: 4px; font-size: 12.5px; color: #334155; cursor: pointer; white-space: nowrap; }
-  .inline-check input { accent-color: #2563eb; }
-  .hub-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; max-height: 78px; overflow-y: auto; }
+  .hub-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .hub-actions .ghost-btn { height: 28px; padding: 0 9px; font-size: 12px; border-radius: 7px; }
+  .inline-check { display: flex; align-items: center; gap: 4px; font-size: 12px; color: #334155; cursor: pointer; white-space: nowrap; }
+  .inline-check input { accent-color: #2563eb; width: 14px; height: 14px; }
+  .hub-toolbar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 6px 8px; margin-bottom: 6px; }
+  .hub-search { flex: 0 1 430px; width: 430px; max-width: 100%; height: 32px; margin-bottom: 0; }
+  .hub-chips { flex: 1 1 260px; display: flex; flex-wrap: wrap; gap: 5px; max-height: 64px; overflow-y: auto; min-width: 0; }
+  .hub-chips:empty { display: none; }
   .hub-chip {
     display: inline-flex; align-items: center; gap: 4px; background: #eff6ff; color: #1d4ed8;
-    border: 1px solid #bfdbfe; border-radius: 999px; padding: 2px 9px; font-size: 12px;
+    border: 1px solid #bfdbfe; border-radius: 999px; padding: 1px 8px; font-size: 11.5px;
   }
-  .hub-chip button { border: none; background: transparent; color: #1d4ed8; cursor: pointer; font-size: 14px; line-height: 1; padding: 0 0 0 2px; }
-  .hub-search { max-width: 340px; margin-bottom: 8px; }
+  .hub-chip .kind-tag, .hub-option .kind-tag { font-size: 10px; padding: 0 4px; line-height: 1.5; }
+  .hub-chip button { border: none; background: transparent; color: #1d4ed8; cursor: pointer; font-size: 13px; line-height: 1; padding: 0 0 0 1px; }
   .hub-options {
-    border: 1px solid #e2e8f0; border-radius: 8px; max-height: 190px; overflow-y: auto;
-    padding: 4px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
-    gap: 2px 10px; background: #fbfcfe;
+    border: 1px solid #e2e8f0; border-radius: 8px; max-height: 124px; overflow-y: auto;
+    padding: 3px 6px; display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+    gap: 1px 6px; background: #fbfcfe;
   }
-  .hub-option { display: flex; align-items: center; gap: 6px; font-size: 12.5px; padding: 3px 4px; border-radius: 6px; cursor: pointer; min-width: 0; }
+  .hub-option {
+    display: flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 5px;
+    border-radius: 6px; cursor: pointer; min-width: 0; line-height: 1.5;
+    transition: background .15s;
+  }
   .hub-option:hover { background: #f1f5f9; }
-  .hub-option input { accent-color: #2563eb; flex: 0 0 auto; }
+  .hub-option:has(input:checked) { background: #eff6ff; }
+  .hub-option input[type="checkbox"] {
+    appearance: none; -webkit-appearance: none; margin: 0; flex: 0 0 auto;
+    width: 16px; height: 16px; border: 1.5px solid #cbd5e1; border-radius: 5px;
+    background: #fff; cursor: pointer; position: relative;
+    transition: border-color .15s, background .15s, box-shadow .15s;
+  }
+  .hub-option:hover input[type="checkbox"] { border-color: #93c5fd; }
+  .hub-option input[type="checkbox"]:checked {
+    border-color: #2563eb;
+    background: #2563eb url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M2.5 6.2l2.4 2.4 4.6-4.8' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / 11px 11px no-repeat;
+  }
+  .hub-option input[type="checkbox"]:focus-visible {
+    outline: none; box-shadow: 0 0 0 3px rgba(37, 99, 235, .2);
+  }
   .hub-option .sub { color: #94a3b8; font-size: 11px; margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 115px; }
-  .hub-hint { margin-top: 6px; }
+  .hub-hint { margin-top: 4px; font-size: 11.5px; }
   /* 折叠卡片 */
   details.card summary { cursor: pointer; font-weight: 600; color: #0f172a; font-size: 14px; outline: none; }
   details.card[open] summary { margin-bottom: 10px; }
@@ -319,7 +380,23 @@
   .modal-body { padding: 16px 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
   .modal-body h4 { margin: 0 0 4px; font-size: 13.5px; color: #0f172a; }
   .modal-body p { margin: 0; font-size: 12.5px; color: #475569; line-height: 1.7; }
+  .modal-body p + p { margin-top: 6px; }
   .modal-body ul { margin: 0; padding-left: 18px; color: #475569; font-size: 12.5px; line-height: 1.8; }
+  .modal-body li + li { margin-top: 2px; }
+  .help-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 8px 0 0; }
+  .help-demo-tag {
+    display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px;
+    border: 1px solid; border-radius: 7px; font-size: 12px; font-weight: 600; white-space: nowrap;
+  }
+  .help-demo-tag.blue { color: #1d4ed8; background: #eff6ff; border-color: #bfdbfe; }
+  .help-demo-tag.sky { color: #0369a1; background: #e0f2fe; border-color: #7dd3fc; }
+  .help-demo-tag.green { color: #15803d; background: #ecfdf3; border-color: #86efac; }
+  .help-demo-tag.orange { color: #c2410c; background: #fff4e5; border-color: #fdba74; }
+  .help-code {
+    display: inline-block; padding: 1px 6px; border-radius: 6px; background: #f1f5f9;
+    color: #0f172a; font-family: ui-monospace, Consolas, monospace; font-size: 12px;
+  }
+  .help-row .filter-chip { cursor: default; }
   .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid #e2e8f0; }
   .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .seat-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 6px 0; }
@@ -395,8 +472,8 @@
 <body>
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand">城际换乘方案查询 <span class="tag">本地时刻表库</span><button type="button" id="helpBtn" class="help-btn" title="帮助与说明" aria-label="帮助与说明">?</button></div>
-    <div class="sub">最多 1 次换乘 · 本地时刻表缓存优先</div>
+    <div class="brand">城际换乘方案查询 <span class="tag debug-only hidden">本地时刻表库</span><button type="button" id="helpBtn" class="help-btn" title="帮助与说明" aria-label="帮助与说明">?</button></div>
+    <div class="sub debug-only hidden">最多 1 次换乘 · 本地时刻表缓存优先</div>
   </div>
 </header>
 
@@ -406,7 +483,7 @@
       <div class="field city-field place-field">
         <label for="fromCity">出发城市</label>
         <div class="place-input-wrap">
-          <input id="fromCity" placeholder="城市或车站，如 上海站 / 潢川" autocomplete="off" required>
+          <input id="fromCity" placeholder="输入城市或车站，支持拼音/首字母搜索" autocomplete="off" required>
           <div id="fromCityDropdown" class="place-dropdown hidden" role="listbox"></div>
         </div>
       </div>
@@ -414,7 +491,7 @@
       <div class="field city-field place-field">
         <label for="toCity">到达城市</label>
         <div class="place-input-wrap">
-          <input id="toCity" placeholder="城市或车站，如 威海 / 潢川站" autocomplete="off" required>
+          <input id="toCity" placeholder="输入城市或车站，支持拼音/首字母搜索" autocomplete="off" required>
           <div id="toCityDropdown" class="place-dropdown hidden" role="listbox"></div>
         </div>
       </div>
@@ -439,22 +516,23 @@
       <div class="form-actions">
         <button type="button" id="settingsBtn" class="ghost-btn" title="查询设置">查询设置</button>
         <button type="submit" id="searchBtn" class="primary-btn">查询方案</button>
-        <button type="button" id="refreshCacheBtn" class="ghost-btn" title="清空所有线路的时刻表、票价和官方候选缓存，然后重新在线查询当前线路">更新缓存</button>
+        <button type="button" id="refreshCacheBtn" class="ghost-btn debug-only hidden" title="清空所有线路的时刻表、票价和官方候选缓存，然后重新在线查询当前线路">更新缓存</button>
       </div>
     </form>
     <div class="hub-picker">
       <div class="hub-head">
-        <span class="hub-title">换乘中转点（不选则仅查直达）</span>
+        <span class="hub-title">换乘中转点（可选）</span>
         <span id="hubSelectedCount" class="hub-count"></span>
         <div class="hub-actions">
           <button type="button" id="selectAllHubsBtn" class="ghost-btn">全选</button>
           <button type="button" id="clearHubsBtn" class="ghost-btn">清空</button>
-          <button type="button" id="reloadHubsBtn" class="ghost-btn">刷新候选</button>
-          <label class="inline-check"><input type="checkbox" id="allHubsMode"> 查询全部城市（慢）</label>
+          <button type="button" id="reloadHubsBtn" class="ghost-btn debug-only hidden">刷新候选</button>
+          <label class="inline-check debug-only hidden"><input type="checkbox" id="allHubsMode"> 查询全部城市（慢）</label>
         </div>
       </div>
-      <div id="hubSelectedChips" class="hub-chips"></div>
-      <input id="hubSearch" class="mini-input hub-search" placeholder="搜索城市或车站，如 南京、合肥南、上海站" autocomplete="off">
+      <div class="hub-toolbar">
+        <input id="hubSearch" class="mini-input hub-search" placeholder="搜索城市或车站，支持拼音/首字母，如 nj、合肥南" autocomplete="off">
+      </div>
       <div id="hubOptions" class="hub-options"></div>
       <div id="hubListHint" class="hint hub-hint"></div>
       <div id="hubHint" class="hint hub-hint"></div>
@@ -474,7 +552,7 @@
 
   <section id="summarySection" class="hidden">
     <div id="partialNotice" class="notice hidden"></div>
-    <div id="summaryCards" class="summary-grid"></div>
+    <div id="summaryCards" class="summary-grid hidden"></div>
 
     <div class="card">
       <div class="result-toolbar">
@@ -485,15 +563,34 @@
           <button type="button" class="tab" data-kind="同城换乘">异站换乘<span class="tab-count" id="tabCountCity">0</span></button>
         </div>
         <div class="toolbar-right">
-          <input id="filterText" class="mini-input" placeholder="筛选换乘站 / 车次">
-          <select id="clientSort">
-            <option value="duration">按总耗时</option>
-            <option value="depart">按出发时间</option>
-            <option value="wait">按等待时间</option>
-            <option value="price">按票价</option>
+          <select id="filterStation" title="按换乘站筛选">
+            <option value="">全部换乘站</option>
           </select>
-          <button type="button" id="exportBtn" class="ghost-btn">导出 JSON</button>
+          <select id="filterDepartTime" title="按出发时间筛选">
+            <option value="">全部出发时间</option>
+            <option value="0-6">00:00-06:00</option>
+            <option value="6-12">06:00-12:00</option>
+            <option value="12-18">12:00-18:00</option>
+            <option value="18-24">18:00-24:00</option>
+          </select>
+          <button type="button" class="filter-chip" id="filterHighSpeedBtn" aria-pressed="false">高铁动车</button>
+          <button type="button" class="filter-chip" id="filterAvailableBtn" aria-pressed="false">只看有票</button>
+          <select id="clientSort" title="排序方式">
+            <option value="duration">耗时最短</option>
+            <option value="depart">最早发车</option>
+            <option value="depart_desc">最晚发车</option>
+            <option value="wait">换乘等待最短</option>
+            <option value="price">价格最低</option>
+          </select>
+          <button type="button" id="exportBtn" class="ghost-btn debug-only hidden">导出 JSON</button>
         </div>
+      </div>
+      <div id="priceProgress" class="price-progress hidden">
+        <div class="price-progress-head">
+          <span id="priceProgressText"></span>
+          <span id="priceProgressCount" class="count"></span>
+        </div>
+        <div class="progress-track"><div id="priceProgressBar" class="progress-bar"></div></div>
       </div>
       <div id="plansList" class="plans-list"></div>
       <div class="hint" id="tableHint"></div>
@@ -535,26 +632,7 @@
             <option value="price">票价最低</option>
           </select>
         </div>
-        <div class="field">
-          <label for="priceTop">补票价方案数</label>
-          <input id="priceTop" type="number" value="30" min="0" max="300">
-        </div>
-      </div>
-      <div>
-        <label class="field-label">参考席别（多选，用于筛选方案并高亮明细）</label>
-        <div id="seatChecks" class="seat-checks">
-          <label><input type="checkbox" name="seatFilter" value="二等座" checked> 二等座</label>
-          <label><input type="checkbox" name="seatFilter" value="一等座" checked> 一等座</label>
-          <label><input type="checkbox" name="seatFilter" value="商务座" checked> 商务座</label>
-          <label><input type="checkbox" name="seatFilter" value="硬卧" checked> 硬卧</label>
-          <label><input type="checkbox" name="seatFilter" value="软卧" checked> 软卧</label>
-          <label><input type="checkbox" name="seatFilter" value="硬座" checked> 硬座</label>
-        </div>
-        <div class="seat-actions">
-          <button type="button" id="seatAllBtn" class="ghost-btn">全选席别</button>
-          <button type="button" id="seatNoneBtn" class="ghost-btn">清空席别</button>
-          <span class="modal-tip">卡片主价：G/D/C 取二等座，普速取硬座；明细展示全部席别。</span>
-        </div>
+
       </div>
       <label class="inline-check"><input type="checkbox" id="compareOfficial" checked> 对比 12306 官方中转结果</label>
     </div>
@@ -573,30 +651,119 @@
     </div>
     <div class="modal-body">
       <div>
-        <h4>地点输入规则</h4>
-        <p>不带“站”字按城市聚合（如“上海”= 上海同城全部车站）；带“站/火车站”后缀只查该站（如“上海站”“潢川站”）；也可以直接输入车站名（如“上海虹桥”）。</p>
+        <h4>地点输入与搜索</h4>
+        <ul>
+          <li>不带“站”字按城市聚合，例如“上海”会查询上海同城全部车站。</li>
+          <li>带“站”或“火车站”后缀只查该站，例如“上海站”“潢川站”；也可以直接输入具体车站名，例如“上海虹桥”。</li>
+          <li>支持中文、全拼或拼音首字母搜索，例如 <span class="help-code">shanghai</span>、<span class="help-code">sh</span> 都能找到上海。</li>
+          <li>下拉候选用实际标签区分：</li>
+        </ul>
+        <div class="help-row">
+          <span class="kind-tag city">城市</span><span>按同城全部车站查询</span>
+          <span class="kind-tag station">车站</span><span>只查该具体车站</span>
+        </div>
+        <p style="margin-top: 6px;">城市按热门城市优先、其余按拼音升序排列；车站排在城市之后并按拼音排序。支持输入筛选以及键盘上下、回车选择。</p>
+      </div>
+      <div>
+        <h4>日期、票价与席别</h4>
+        <ul>
+          <li>日期默认明天，点击日期框可切换月份；周六、周日表头和日期显示为红色。</li>
+          <li>卡片主价按车次类型取基准席别：G/D/C 高铁动车取二等座，普速列车取硬座；展开明细统一展示全部席别的实时票价与余票。</li>
+          <li>所有方案默认都会展示，不会因某个席别无票而隐藏；需要只看有余票的方案时可使用结果区的“只看有票”。</li>
+          <li>查询阶段不会预先批量查票价；进入结果后会自动补查当前页方案缺失的票价，卡片先显示“查询中…”，查到后更新为价格。</li>
+        </ul>
       </div>
       <div>
         <h4>换乘中转点</h4>
-        <p>默认加载 12306 官方中转建议，并按城市聚合同城车站（覆盖异站换乘，如官方给“阜阳西”，实际也会覆盖阜阳站）；官方不可用时回退经纬度走廊候选。候选默认不勾选：不勾选任何中转城市或车站时只查询直达车次；需要换乘方案时请勾选至少一个中转点、点击“全选”，或直接搜索任意城市/车站；“查询全部城市（慢）”会枚举全部候选城市，请求最多。</p>
-      </div>
-      <div>
-        <h4>票价与席别</h4>
-        <p>卡片主价按车次类型自动取基准席别：G/D/C 高铁动车取二等座票价，普速列车取硬座票价，并据此按票价排序；展开明细可查看全部席别的票价与余票。所选席别同时用于筛选方案，只保留两段车次中至少有一段在所选席别有票的方案；清空席别则不筛选。</p>
-      </div>
-      <div>
-        <h4>缓存与更新</h4>
         <ul>
-          <li>时刻表缓存：本地 SQLite 保存直达车次结果，默认 12 小时有效；</li>
-          <li>票价缓存：本地 SQLite 保存实时票价，默认 10 分钟有效；</li>
-          <li>官方候选缓存：服务内存保存，默认 30 分钟有效；</li>
-          <li>站点表：station_name.js 默认 7 天更新一次。</li>
+          <li>默认加载 12306 官方中转建议，并按城市聚合同城车站（覆盖异站换乘，例如官方给“阜阳西”也会覆盖阜阳站）；官方不可用时回退经纬度走廊候选。</li>
+          <li>候选默认不勾选：不勾选任何中转城市或车站时只查询直达车次。</li>
+          <li>需要换乘方案时，勾选至少一个中转点、点击“全选”，或直接搜索任意城市/车站（同样支持拼音和首字母）。</li>
+          <li>已选中转点会在下方复选中保持高亮，标题右侧显示“已选 N 个”，可取消勾选或点击“清空”快速重置。</li>
+          <li>调试模式还提供“刷新候选”和“查询全部城市（慢）”高级选项。</li>
         </ul>
-        <p>查询优先读取缓存，缺失区间按全局限速在线补齐（候选点少时快速并发，候选点多时分档降速）。点击“更新缓存”会清空所有线路的时刻表缓存、票价缓存和官方候选缓存，然后重新在线查询当前线路并写入新缓存；如果 12306 限流会返回已获得的部分结果。</p>
+      </div>
+      <div>
+        <h4>结果标签与卡片展示</h4>
+        <p>无论是否选择中转点都会查询直达车次。结果标签用不同颜色区分，数字表示对应方案数量：</p>
+        <div class="help-row">
+          <span class="help-demo-tag blue">全部</span>
+          <span class="help-demo-tag sky">直达</span>
+          <span class="help-demo-tag green">同站换乘</span>
+          <span class="help-demo-tag orange">异站换乘</span>
+        </div>
+        <p style="margin-top: 8px;">方案卡片上的类型徽标：</p>
+        <div class="help-row">
+          <span class="badge same">同站换乘</span>
+          <span class="badge city">异站换乘</span>
+          <span class="badge direct">直达</span>
+          <span class="badge train">同车换乘</span>
+        </div>
+        <p style="margin-top: 8px;">勾选“对比 12306 官方中转结果”后，换乘方案还会显示来源标签：</p>
+        <div class="help-row">
+          <span class="source-tag official">官方方案</span><span>同时出现在 12306 官方中转结果中</span>
+          <span class="source-tag extra">额外查出</span><span>官方未返回，由本工具额外拼接查出</span>
+        </div>
+        <p style="margin-top: 6px;">直达车次不参与官方中转对比，不显示来源标签；未勾选对比或官方对比失败时也不显示这些标签。</p>
+        <ul style="margin-top: 8px;">
+          <li>电脑宽屏下方案以横向时间轴展示，中转站拆分为到达站和出发站两段，中间用双箭头表示换乘；窄屏自动切换为上下两段布局。</li>
+          <li>换乘等待时间不足 1 小时只显示分钟；次日到达会显示 <b>+1</b> / <b>+2</b> 徽标。</li>
+          <li>底部两段车次余票分别与上方两段车次对齐。</li>
+          <li>结果按每页 20 条分页，底部提供“上一页 / 下一页”和页码。</li>
+          <li>点击换乘方案卡片、直达卡片或“明细”会展开明细；如果该方案车次票价尚未查询，会自动查询所有席位的实时票价并写入缓存，失败时在明细中显示原因。</li>
+        </ul>
+      </div>
+      <div>
+        <h4>排序与筛选</h4>
+        <ul>
+          <li>排序：耗时最短、最早发车、最晚发车、换乘等待最短、价格最低。</li>
+          <li>筛选：换乘站、出发时段（00:00-06:00 / 06:00-12:00 / 12:00-18:00 / 18:00-24:00）。</li>
+        </ul>
+        <div class="help-row">
+          <span class="filter-chip">高铁动车</span><span>两段车次均为 G/D/C 开头的方案</span>
+        </div>
+        <div class="help-row">
+          <span class="filter-chip">只看有票</span><span>每段车次至少有一个席别余票可用</span>
+        </div>
+        <p style="margin-top: 8px;">切换结果标签、筛选条件或排序方式时，会自动回到第 1 页，并触发当前页缺失票价查询。</p>
+        <p>选择“价格最低”时，会先统计当前筛选结果中所有未查票价的车次区间，分批补全票价并显示进度条，完成后按总票价从低到高排序；已查过并缓存的车次不会重复请求。首次补全可能需要较长时间（受全局限速影响），后续会优先命中票价缓存。</p>
       </div>
       <div>
         <h4>换乘与设置</h4>
-        <p>最多 1 次换乘；同站换乘最短间隔默认 15 分钟、异站换乘默认 60 分钟、最长等待默认 720 分钟，排序、补票价方案数和参考席别等可在“查询设置”中调整。</p>
+        <ul>
+          <li>最多 1 次换乘；同站换乘最短间隔默认 15 分钟，异站换乘默认 60 分钟，最长等待默认 720 分钟。</li>
+          <li>“查询设置”可调整换乘间隔、最长等待和初次查询排序规则；结果区工具栏可随时切换排序、筛选和分页浏览。</li>
+        </ul>
+      </div>
+      <div>
+        <h4>缓存与自动更新</h4>
+        <ul>
+          <li>时刻表缓存：本地 SQLite 保存直达车次结果，默认 <b>12 小时</b>有效。</li>
+          <li>票价缓存：本地 SQLite 保存实时票价，默认 <b>10 分钟</b>有效。</li>
+          <li>官方候选缓存：服务内存保存，默认 <b>30 分钟</b>有效。</li>
+          <li>站点表：station_name.js 默认 <b>7 天</b>联网更新一次。</li>
+        </ul>
+        <p style="margin-top: 6px;">缓存过期后不会后台定时清理，而是在下次查询用到时自动判断失效并重新在线抓取，抓取成功后覆盖旧缓存。查询始终优先读取缓存，缓存命中不消耗限速额度；调试模式下的“更新缓存”会立即清空所有线路的时刻表缓存、票价缓存和官方候选缓存，然后重新在线查询当前线路并写入新缓存。</p>
+      </div>
+      <div>
+        <h4>查询速度与限流保护</h4>
+        <ul>
+          <li>直达、时刻表区间和票价查询共用全局限速；候选换乘点少时并发更高，候选多时降低并发。</li>
+          <li>当前分档：候选 ≤5 个时 4 个并发、起始 6 次/秒；6–15 个时 4 个并发、起始 5 次/秒；&gt;15 个时 3 个并发、起始 4 次/秒。</li>
+          <li>每完成 20 个请求速率降低 10%，最低 1.5 次/秒；每成功 20 个请求恢复 0.5 次/秒，最高不超过当前档位起始速率。</li>
+          <li>触发限流时立即降到 1.5 次/秒并清空令牌，同时清空当前会话再重试一次；连续失败会触发熔断冷却，避免继续冲击 12306。</li>
+          <li>单次查询在线抓取上限默认 800 次；触发限流或额度用尽时会展示已获得的部分结果，并在页面顶部提示缺失区间，稍后可重试补齐。</li>
+          <li>翻页、展开明细触发的按需票价查询，以及“价格最低”补全票价的批量查询，同样共用全局限速；首次全量补价可能耗时较长。</li>
+        </ul>
+      </div>
+      <div>
+        <h4>调试信息</h4>
+        <ul>
+          <li>为保持页面简洁，统计卡片、顶部技术提示，以及“刷新候选”“查询全部城市（慢）”“更新缓存”“导出 JSON”等高级操作默认隐藏。</li>
+          <li>需要排查问题时，在地址后加上 <span class="help-code">?debug=true</span> 重新打开页面即可显示。</li>
+          <li>普通模式下，官方中转对比只显示“比 12306 官方多查出多少条换乘方案”；官方独有方案、自建独有方案示例等明细表格只在调试模式下展示。</li>
+          <li>页面顶部出现黄色提示条表示本次结果不完整，可稍后重试或查看调试统计中的失败与缓存信息。</li>
+        </ul>
       </div>
     </div>
     <div class="modal-foot">
@@ -605,12 +772,17 @@
   </div>
 </div>
 
+<script src="/pinyin_data.js"></script>
 <script>
 (function () {
   "use strict";
 
   const $ = (id) => document.getElementById(id);
-  const ALL_SEATS = ["二等座", "一等座", "商务座", "硬卧", "软卧", "硬座"];
+  const DEBUG = new URLSearchParams(location.search).get("debug") === "true";
+  const PLAN_PAGE_SIZE = 20;
+  if (DEBUG) {
+    document.querySelectorAll(".debug-only").forEach((el) => el.classList.remove("hidden"));
+  }
   const HOT_CITIES = [
     "北京", "上海", "广州", "深圳", "成都", "杭州", "重庆", "西安", "南京", "武汉",
     "长沙", "郑州", "天津", "苏州", "沈阳", "青岛", "济南", "合肥", "厦门", "福州",
@@ -629,9 +801,8 @@
     result: null,
     filteredPlans: [],
     kind: "all",
-    filterText: "",
+    filterStation: "",
     clientSort: "duration",
-    seats: ALL_SEATS.slice(),
     jobId: null,
     timer: null,
     startedAt: 0,
@@ -646,7 +817,14 @@
     hubsTouched: false,
     dpYear: null,
     dpMonth: null,
-    placeActive: { fromCity: -1, toCity: -1 }
+    placeActive: { fromCity: -1, toCity: -1 },
+    priceLoading: new Set(),
+    priceToken: 0,
+    fullPriceLoading: false,
+    page: 1,
+    highSpeedOnly: false,
+    onlyAvailable: false,
+    departRange: ""
   };
 
   function esc(v) {
@@ -768,6 +946,27 @@
     });
   }
 
+  function pinyinKey(name) {
+    const data = window.MY12306_PINYIN || { chars: {}, fix: {} };
+    const fix = data.fix && data.fix[name];
+    if (fix) return fix;
+    let full = "";
+    let initials = "";
+    for (const ch of String(name || "")) {
+      const item = data.chars && data.chars[ch];
+      if (item) {
+        const parts = String(item).split("|");
+        full += parts[0] || "";
+        initials += parts[1] || "";
+      } else {
+        const low = ch.toLowerCase();
+        full += low;
+        initials += low;
+      }
+    }
+    return full + "|" + initials;
+  }
+
   function placeKindLabel(kind) {
     return kind === "station" ? "车站" : "城市";
   }
@@ -778,7 +977,7 @@
   }
 
   function placeSearchResults(query) {
-    const q = String(query || "").trim().toLowerCase();
+    const q = String(query || "").trim().toLowerCase().replace(/\s+/g, "");
     let list = state.allPlaces.slice();
     if (q) {
       const exact = [];
@@ -787,9 +986,11 @@
       for (const p of list) {
         const name = p.name.toLowerCase();
         const city = String(p.city || "").toLowerCase();
-        if (name === q) exact.push(p);
-        else if (name.startsWith(q)) prefix.push(p);
-        else if (name.includes(q) || city.includes(q)) contains.push(p);
+        const pyFull = p.pyFull || "";
+        const pyIni = p.pyIni || "";
+        if (name === q || pyFull === q || pyIni === q) exact.push(p);
+        else if (name.startsWith(q) || pyFull.startsWith(q) || pyIni.startsWith(q)) prefix.push(p);
+        else if (name.includes(q) || city.includes(q) || pyFull.includes(q) || pyIni.includes(q)) contains.push(p);
       }
       list = exact.concat(prefix, contains);
     }
@@ -898,17 +1099,20 @@
     return Math.round(total);
   }
 
-  function slotHasSelectedSeatTicket(leg) {
-    if (!state.seats.length) return true;
-    const tickets = leg.tickets || {};
-    const entries = Object.entries(tickets);
-    if (!entries.length) return true;
-    return state.seats.some((s) => tickets[s] !== undefined && ticketClass(tickets[s]) === "ok");
+  function officialSourceTagHtml(plan) {
+    const oc = state.result && state.result.official_compare;
+    if (!oc || oc.error || plan._isDirect) return "";
+    if (plan.official_matched) {
+      return '<span class="source-tag official" title="该方案同时出现在 12306 官方中转结果中">官方方案</span>';
+    }
+    return '<span class="source-tag extra" title="12306 官方中转结果未返回，由本工具额外拼接查出">额外查出</span>';
   }
 
-  function planMatchesSeats(plan) {
-    if (!state.seats.length) return true;
-    return plan.legs.every((leg) => slotHasSelectedSeatTicket(leg));
+  function cardPriceHtml(plan, idx) {
+    const price = planPrice(plan);
+    if (price != null) return `<span class="price">¥${price}</span>`;
+    const loading = state.fullPriceLoading || state.priceLoading.has(idx);
+    return `<span class="price none">${loading ? "查询中…" : "—"}</span>`;
   }
 
   function ticketClass(val) {
@@ -1030,6 +1234,13 @@
   }
 
   function renderSummary(result) {
+    const box = $("summaryCards");
+    if (!DEBUG) {
+      box.innerHTML = "";
+      box.classList.add("hidden");
+      return;
+    }
+    box.classList.remove("hidden");
     const s = result.summary;
     const cards = [];
     const add = (label, value, sub, small) => cards.push(
@@ -1076,17 +1287,22 @@
         true
       );
     }
-    $("summaryCards").innerHTML = cards.join("");
+    box.innerHTML = cards.join("");
   }
 
   function directCardHtml(leg, idx) {
     return `<div class="plan-item direct-item">
-      <article class="plan-card direct-card">
+      <article class="plan-card direct-card" data-idx="${idx}">
         <div class="plan-card-top">
           <div class="plan-tags">
             <span class="badge direct">直达</span>
             <span class="plan-total">总耗时<b>${esc(fmtDur(leg.duration_min))}</b></span>
             <span class="plan-span">${esc(fmtDateTime(leg.dep))} → ${esc(fmtDateTime(leg.arr))}</span>
+          </div>
+          <div class="plan-card-right">
+            ${cardPriceHtml({ legs: [leg] }, idx)}
+            <span class="plan-seat-label">${esc(baseSeatForLeg(leg))}合计</span>
+            <span class="plan-toggle">明细</span>
           </div>
         </div>
         <div class="plan-journey">${legCardHtml(leg)}</div>
@@ -1100,6 +1316,118 @@
     </div>`;
   }
 
+  function legPriceKey(leg) {
+    return [leg.train_no || "", leg.from_station_no || "", leg.to_station_no || "", leg.seat_types || "", leg.dep_date || ""].join("|");
+  }
+
+  function legNeedsPrice(leg) {
+    return !leg.prices || !Object.keys(leg.prices).length;
+  }
+
+  function legPricePayload(leg) {
+    return {
+      train_no: leg.train_no || "",
+      from_station_no: leg.from_station_no || "",
+      to_station_no: leg.to_station_no || "",
+      seat_types: leg.seat_types || "",
+      dep_date: leg.dep_date || ""
+    };
+  }
+
+  function collectMissingLegs(plans) {
+    const legRefsByKey = new Map();
+    for (const plan of plans) {
+      for (const leg of plan.legs || []) {
+        if (!legNeedsPrice(leg)) continue;
+        const key = legPriceKey(leg);
+        if (!legRefsByKey.has(key)) legRefsByKey.set(key, []);
+        legRefsByKey.get(key).push(leg);
+      }
+    }
+    return { keys: Array.from(legRefsByKey.keys()), legRefsByKey };
+  }
+
+  async function fetchPriceKeys(keys, legRefsByKey, onProgress) {
+    const token = state.priceToken;
+    const errors = [];
+    const CHUNK_SIZE = 20;
+    let done = 0;
+    for (let i = 0; i < keys.length; i += CHUNK_SIZE) {
+      if (token !== state.priceToken) return { cancelled: true, errors };
+      const chunkKeys = keys.slice(i, i + CHUNK_SIZE);
+      const legs = chunkKeys.map((key) => legPricePayload(legRefsByKey.get(key)[0]));
+      const res = await fetch("/api/price", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ legs })
+      });
+      let data = {};
+      try { data = await res.json(); } catch (err) { data = {}; }
+      if (!res.ok) throw new Error(data.error || "票价查询失败");
+      if (token !== state.priceToken) return { cancelled: true, errors };
+      (data.legs || []).forEach((item, j) => {
+        const key = chunkKeys[j];
+        if (!key) return;
+        const refs = legRefsByKey.get(key) || [];
+        const prices = item && item.prices ? item.prices : {};
+        if (Object.keys(prices).length) {
+          refs.forEach((leg) => { leg.prices = prices; });
+        } else if (item && item.error) {
+          errors.push(item.error);
+        }
+      });
+      done += chunkKeys.length;
+      if (onProgress) onProgress(done, keys.length);
+    }
+    return { cancelled: false, errors };
+  }
+
+  function showPriceProgress(text, done, total) {
+    const box = $("priceProgress");
+    if (!box) return;
+    box.classList.remove("hidden");
+    $("priceProgressText").textContent = text;
+    $("priceProgressCount").textContent = total ? `${done} / ${total} 个区间` : "";
+    $("priceProgressBar").style.width = total ? `${Math.round((done / total) * 100)}%` : "0%";
+  }
+
+  function hidePriceProgress() {
+    const box = $("priceProgress");
+    if (box) box.classList.add("hidden");
+  }
+
+  function comparePlanPrice(a, b) {
+    const pa = planPrice(a);
+    const pb = planPrice(b);
+    if (pa == null && pb == null) return a.total_min - b.total_min;
+    if (pa == null) return 1;
+    if (pb == null) return -1;
+    return pa - pb || a.total_min - b.total_min;
+  }
+
+  function isHighSpeedPlan(plan) {
+    return (plan.legs || []).every((leg) => /^[GDC]/i.test(String(leg.train_code || "")));
+  }
+
+  function legHasAvailableTicket(leg) {
+    const entries = Object.entries(leg.tickets || {});
+    if (!entries.length) return true;
+    return entries.some(([, val]) => ticketClass(val) === "ok");
+  }
+
+  function planHasAvailableTicket(plan) {
+    return (plan.legs || []).every(legHasAvailableTicket);
+  }
+
+  function planMatchesDepartRange(plan) {
+    if (!state.departRange) return true;
+    const [startHour, endHour] = state.departRange.split("-").map(Number);
+    const timePart = String(plan.depart || "").split(" ")[1] || "";
+    const hour = Number(timePart.slice(0, 2));
+    if (Number.isNaN(hour)) return true;
+    return hour >= startHour && hour < endHour;
+  }
+
   function renderPlans() {
     const plans = state.filteredPlans;
     const list = $("plansList");
@@ -1109,14 +1437,18 @@
       $("tableHint").textContent = "";
       return;
     }
-    list.innerHTML = plans.map((plan, idx) => {
+    const totalPages = Math.max(1, Math.ceil(plans.length / PLAN_PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    if (state.page < 1) state.page = 1;
+    const start = (state.page - 1) * PLAN_PAGE_SIZE;
+    const end = Math.min(start + PLAN_PAGE_SIZE, plans.length);
+    const visible = plans.slice(start, end);
+    list.innerHTML = visible.map((plan, offset) => {
+      const idx = start + offset;
       if (plan._isDirect) return directCardHtml(plan.legs[0], idx);
       const l1 = plan.legs[0];
       const l2 = plan.legs[1];
-      const price = planPrice(plan);
-      const priceHtml = price == null
-        ? '<span class="price none">—</span>'
-        : `<span class="price">¥${price}</span>`;
+      const priceHtml = cardPriceHtml(plan, idx);
       const ticketsFooter = [l1, l2].map((leg) => `
         <div class="leg-tickets-line">
           <span class="train-label">${esc(leg.train_code)} 余票</span>
@@ -1127,6 +1459,7 @@
           <div class="plan-card-top">
             <div class="plan-tags">
               <span class="badge ${badgeClass(plan.kind)}">${esc(kindLabel(plan.kind))}</span>
+              ${officialSourceTagHtml(plan)}
               <span class="plan-total">总耗时<b>${esc(fmtDur(plan.total_min))}</b></span>
               <span class="plan-span">${esc(fmtDateTime(plan.depart))} → ${esc(fmtDateTime(plan.arrive))}</span>
             </div>
@@ -1146,17 +1479,36 @@
           </div>
           <div class="plan-foot">${ticketsFooter}</div>
         </article>
-        ${detailPanelHtml(plan, idx)}
       </div>`;
     }).join("");
+    if (totalPages > 1) {
+      const pagerDisabled = state.fullPriceLoading;
+      list.innerHTML += `<div class="pager">
+        <button type="button" id="prevPageBtn" class="ghost-btn" ${state.page <= 1 || pagerDisabled ? "disabled" : ""}>上一页</button>
+        <span class="pager-info">第 ${state.page} / ${totalPages} 页</span>
+        <button type="button" id="nextPageBtn" class="ghost-btn" ${state.page >= totalPages || pagerDisabled ? "disabled" : ""}>下一页</button>
+      </div>`;
+    }
     list.querySelectorAll(".plan-card[data-idx]").forEach((card) => {
       card.addEventListener("click", () => {
+        const idx = Number(card.dataset.idx);
+        const plan = state.filteredPlans[idx];
         const item = card.closest(".plan-item");
-        const detail = list.querySelector(`.plan-detail[data-idx="${card.dataset.idx}"]`);
-        const open = item.classList.toggle("open");
+        const open = !item.classList.contains("open");
+        let detail = item.querySelector(".plan-detail");
+        if (open && !detail && plan) {
+          item.insertAdjacentHTML("beforeend", detailPanelHtml(plan, idx));
+          detail = item.querySelector(".plan-detail");
+        }
+        item.classList.toggle("open", open);
         if (detail) detail.classList.toggle("hidden", !open);
+        if (open) loadPlanPrices(idx);
       });
     });
+    const prevBtn = $("prevPageBtn");
+    if (prevBtn) prevBtn.addEventListener("click", () => changePage(state.page - 1));
+    const nextBtn = $("nextPageBtn");
+    if (nextBtn) nextBtn.addEventListener("click", () => changePage(state.page + 1));
     const directTotal = (state.result.direct || []).length;
     const transferTotal = state.result.plans.length;
     let total;
@@ -1171,7 +1523,172 @@
       total = transferTotal;
       unit = "个换乘方案";
     }
-    $("tableHint").textContent = `当前显示 ${plans.length} / 共 ${total} ${unit}；点击换乘方案卡片可展开明细。`;
+    $("tableHint").textContent = `第 ${state.page} / ${totalPages} 页，本页 ${visible.length} 条 / 筛选结果 ${plans.length} 条，共 ${total} ${unit}；点击卡片可展开明细。`;
+  }
+
+  function changePage(target) {
+    const plans = state.filteredPlans;
+    const totalPages = Math.max(1, Math.ceil(plans.length / PLAN_PAGE_SIZE));
+    const next = Math.min(Math.max(1, target), totalPages);
+    if (next === state.page || state.fullPriceLoading) return;
+    state.page = next;
+    state.priceToken += 1;
+    state.priceLoading.clear();
+    renderPlans();
+    ensureCurrentPagePrices();
+    const list = $("plansList");
+    if (list) list.scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  function ensureCurrentPagePrices() {
+    if (state.fullPriceLoading) return;
+    const plans = state.filteredPlans;
+    if (!plans.length) return;
+    const totalPages = Math.max(1, Math.ceil(plans.length / PLAN_PAGE_SIZE));
+    if (state.page > totalPages) state.page = totalPages;
+    const start = (state.page - 1) * PLAN_PAGE_SIZE;
+    const end = Math.min(start + PLAN_PAGE_SIZE, plans.length);
+    const { keys, legRefsByKey } = collectMissingLegs(plans.slice(start, end));
+    if (!keys.length) return;
+    const loadingIdxs = [];
+    for (let idx = start; idx < end; idx++) {
+      if (plans[idx] && plans[idx].legs.some(legNeedsPrice)) loadingIdxs.push(idx);
+    }
+    loadingIdxs.forEach((idx) => state.priceLoading.add(idx));
+    const token = state.priceToken;
+    renderPlans();
+    fetchPriceKeys(keys, legRefsByKey).then(() => {
+      if (token !== state.priceToken) return;
+      loadingIdxs.forEach((idx) => state.priceLoading.delete(idx));
+      renderPreservingOpen();
+    }).catch(() => {
+      if (token !== state.priceToken) return;
+      loadingIdxs.forEach((idx) => state.priceLoading.delete(idx));
+      renderPreservingOpen();
+    });
+  }
+
+  async function ensureAllPricesForPriceSort() {
+    const plans = state.filteredPlans;
+    const { keys, legRefsByKey } = collectMissingLegs(plans);
+    if (!keys.length) {
+      hidePriceProgress();
+      return;
+    }
+    const token = state.priceToken;
+    state.fullPriceLoading = true;
+    showPriceProgress("正在补全所有方案票价…", 0, keys.length);
+    renderPlans();
+    try {
+      const result = await fetchPriceKeys(keys, legRefsByKey, (done, total) => {
+        if (token !== state.priceToken) return;
+        showPriceProgress("正在补全所有方案票价…", done, total);
+      });
+      if (token !== state.priceToken || result.cancelled) return;
+      state.fullPriceLoading = false;
+      if (result.errors.length) {
+        showPriceProgress(`部分车次票价查询失败（${result.errors.length} 个），已按已获取票价排序`, keys.length, keys.length);
+      } else {
+        hidePriceProgress();
+      }
+      state.filteredPlans.sort(comparePlanPrice);
+      state.page = 1;
+      renderPlans();
+    } catch (err) {
+      if (token !== state.priceToken) return;
+      state.fullPriceLoading = false;
+      hidePriceProgress();
+      renderPlans();
+    }
+  }
+
+  function renderPreservingOpen() {
+    const openCard = document.querySelector("#plansList .plan-item.open .plan-card[data-idx]");
+    const openIdx = openCard ? Number(openCard.dataset.idx) : null;
+    renderPlans();
+    if (openIdx == null) return;
+    const card = document.querySelector(`#plansList .plan-card[data-idx="${openIdx}"]`);
+    if (!card) return;
+    const plan = state.filteredPlans[openIdx];
+    if (!plan) return;
+    const item = card.closest(".plan-item");
+    item.classList.add("open");
+    item.insertAdjacentHTML("beforeend", detailPanelHtml(plan, openIdx));
+    const detail = item.querySelector(".plan-detail");
+    if (detail) detail.classList.remove("hidden");
+  }
+
+  function reopenPlanAfterPrice(idx) {
+    const scrollY = window.scrollY;
+    renderPlans();
+    const list = $("plansList");
+    const card = list.querySelector(`.plan-card[data-idx="${idx}"]`);
+    if (!card) return;
+    const item = card.closest(".plan-item");
+    item.classList.add("open");
+    let detail = list.querySelector(`.plan-detail[data-idx="${idx}"]`);
+    if (!detail) {
+      const plan = state.filteredPlans[idx];
+      if (!plan) return;
+      item.insertAdjacentHTML("beforeend", detailPanelHtml(plan, idx));
+      detail = item.querySelector(".plan-detail");
+    }
+    if (detail) detail.classList.remove("hidden");
+    window.scrollTo(0, scrollY);
+  }
+
+  function setPlanPriceError(idx, message) {
+    const detail = document.querySelector(`.plan-detail[data-idx="${idx}"]`);
+    if (!detail) return;
+    detail.querySelectorAll(".price-loading").forEach((el) => {
+      el.classList.remove("price-loading");
+      el.classList.add("price-error");
+      el.textContent = message || "票价查询失败";
+    });
+  }
+
+  async function loadPlanPrices(idx) {
+    const plan = state.filteredPlans[idx];
+    if (!plan || state.priceLoading.has(idx) || state.fullPriceLoading) return;
+    const missingLegs = plan.legs.filter(legNeedsPrice);
+    if (!missingLegs.length) return;
+    state.priceLoading.add(idx);
+    const token = state.priceToken;
+    try {
+      const res = await fetch("/api/price", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ legs: missingLegs.map(legPricePayload) })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "票价查询失败");
+      let updated = 0;
+      let firstError = "";
+      (data.legs || []).forEach((item, i) => {
+        const leg = missingLegs[i];
+        if (!leg) return;
+        const prices = item && item.prices ? item.prices : {};
+        if (Object.keys(prices).length) {
+          leg.prices = prices;
+          updated += 1;
+        } else if (item && item.error) {
+          firstError = firstError || item.error;
+        }
+      });
+      if (token !== state.priceToken) return;
+      if (updated) {
+        const detailEl = document.querySelector(`.plan-detail[data-idx="${idx}"]`);
+        const stayOpen = !!detailEl && !detailEl.classList.contains("hidden");
+        if (stayOpen) reopenPlanAfterPrice(idx);
+        else renderPlans();
+      } else {
+        setPlanPriceError(idx, firstError || "12306 未返回该区间票价");
+      }
+    } catch (err) {
+      if (token === state.priceToken) setPlanPriceError(idx, err.message || "票价查询失败");
+    } finally {
+      state.priceLoading.delete(idx);
+    }
   }
 
   function detailPanelHtml(plan, idx) {
@@ -1179,8 +1696,8 @@
       const prices = leg.prices || {};
       const priceEntries = Object.entries(prices);
       const priceHtml = priceEntries.length
-        ? priceEntries.sort((a, b) => a[1] - b[1]).map(([k, v]) => `<span class="price-chip${state.seats.includes(k) ? " selected" : ""}">${esc(k)} <b>¥${esc(v)}</b></span>`).join("")
-        : '<span class="price-chip">未查询实时票价</span>';
+        ? priceEntries.sort((a, b) => a[1] - b[1]).map(([k, v]) => `<span class="price-chip">${esc(k)} <b>¥${esc(v)}</b></span>`).join("")
+        : '<span class="price-chip price-loading">正在查询实时票价…</span>';
       return `<div class="detail-leg">
         <h4>第 ${i + 1} 程：${esc(leg.train_code)}　${esc(leg.from_station)} → ${esc(leg.to_station)}</h4>
         <div class="meta">${esc(fmtDateTime(leg.dep))} 开 → ${esc(fmtDateTime(leg.arr))} 到　历时 ${esc(fmtDur(leg.duration_min))}　出发日期 ${esc(leg.depart_date)}</div>
@@ -1211,38 +1728,33 @@
     if (!state.result) return;
     const allPlans = state.result.plans || [];
     const allDirect = buildDirectItems(state.result.direct);
-    const text = state.filterText.trim().toLowerCase();
+    const station = state.filterStation;
     let source;
     if (state.kind === "直达") source = allDirect;
     else if (state.kind === "all") source = allDirect.concat(allPlans);
     else source = allPlans.filter((p) => p.kind === state.kind);
     let plans = source.filter((p) => {
-      if (!planMatchesSeats(p)) return false;
-      if (!text) return true;
-      const legParts = [];
-      p.legs.forEach((leg) => {
-        legParts.push(leg.train_code, leg.from_station, leg.to_station, leg.from_city, leg.to_city);
-      });
-      const hay = [
-        p.transfer_city, p.transfer_out, p.transfer_in, ...legParts
-      ].filter(Boolean).join(" ").toLowerCase();
-      return hay.indexOf(text) !== -1;
+      if (station && p.transfer_out !== station && p.transfer_in !== station) return false;
+      if (state.highSpeedOnly && !isHighSpeedPlan(p)) return false;
+      if (state.onlyAvailable && !planHasAvailableTicket(p)) return false;
+      if (!planMatchesDepartRange(p)) return false;
+      return true;
     });
     const sort = state.clientSort;
-    if (sort === "depart") plans.sort((a, b) => a.depart.localeCompare(b.depart));
+    if (sort === "depart") plans.sort((a, b) => a.depart.localeCompare(b.depart) || a.total_min - b.total_min);
+    else if (sort === "depart_desc") plans.sort((a, b) => b.depart.localeCompare(a.depart) || a.total_min - b.total_min);
     else if (sort === "wait") plans.sort((a, b) => a.wait_min - b.wait_min || a.total_min - b.total_min);
-    else if (sort === "price") {
-      plans.sort((a, b) => {
-        const pa = planPrice(a);
-        const pb = planPrice(b);
-        if (pa == null && pb == null) return a.total_min - b.total_min;
-        if (pa == null) return 1;
-        if (pb == null) return -1;
-        return pa - pb || a.total_min - b.total_min;
-      });
-    } else plans.sort((a, b) => a.total_min - b.total_min || a.depart.localeCompare(b.depart));
+    else if (sort === "price") plans.sort(comparePlanPrice);
+    else plans.sort((a, b) => a.total_min - b.total_min || a.depart.localeCompare(b.depart));
     state.filteredPlans = plans;
+    state.page = 1;
+    state.priceToken += 1;
+    state.priceLoading.clear();
+    state.fullPriceLoading = false;
+    hidePriceProgress();
     renderPlans();
+    if (state.clientSort === "price") ensureAllPricesForPriceSort();
+    else ensureCurrentPagePrices();
   }
 
   function renderOfficial(result) {
@@ -1251,11 +1763,25 @@
     if (!oc) { card.classList.add("hidden"); return; }
     card.classList.remove("hidden");
     if (oc.error) {
+      if (!DEBUG) {
+        card.classList.add("hidden");
+        return;
+      }
       $("officialSummary").textContent = "12306 官方中转结果对比（查询失败，不影响上方自建结果）";
       $("officialBody").innerHTML = `<div class="compare-line">${esc(oc.error)}</div>`;
       return;
     }
     const s = result.summary;
+    if (!DEBUG) {
+      const extra = Number(oc.ours_only_count) || 0;
+      if (extra <= 0) {
+        card.classList.add("hidden");
+        return;
+      }
+      $("officialSummary").textContent = `比 12306 官方多查出 ${extra} 条换乘方案`;
+      $("officialBody").innerHTML = `<div class="compare-line">本次查询共比 12306 官方中转结果多查出 <b>${extra}</b> 条换乘方案。</div>`;
+      return;
+    }
     $("officialSummary").textContent = `12306 官方中转结果对比：官方 ${oc.official_plan_count} 个，其中自建覆盖 ${oc.matched_count} 个，官方独有 ${oc.official_only_count} 个，自建独有 ${oc.ours_only_count} 个`;
     const parts = [];
     parts.push(`<div class="compare-line">官方接口候选换乘枢纽共 <b>${oc.candidate_hubs.length}</b> 个（${esc(oc.candidate_hubs.join("、"))}），分 ${oc.pages} 页返回 <b>${oc.official_plan_count}</b> 个方案；本工具枚举 ${s.hub_cities_queried} 个候选换乘点，得到 <b>${s.transfer_plan_count}</b> 个方案。</div>`);
@@ -1289,9 +1815,26 @@
     $("tabCountCity").textContent = cityCount;
   }
 
+  function updateStationFilterOptions(result) {
+    const sel = $("filterStation");
+    const counts = new Map();
+    (result.plans || []).forEach((p) => {
+      const names = new Set();
+      if (p.transfer_out) names.add(p.transfer_out);
+      if (p.transfer_in) names.add(p.transfer_in);
+      names.forEach((name) => counts.set(name, (counts.get(name) || 0) + 1));
+    });
+    const list = Array.from(counts.keys()).sort((a, b) => ZH_COLLATOR.compare(a, b));
+    sel.innerHTML = `<option value="">全部换乘站 (${(result.plans || []).length})</option>` +
+      list.map((name) => `<option value="${esc(name)}">${esc(name)} (${counts.get(name)})</option>`).join("");
+    if (state.filterStation && !counts.has(state.filterStation)) state.filterStation = "";
+    sel.value = state.filterStation;
+  }
+
   function renderResult(result) {
     state.result = result;
     updateTabCounts(result);
+    updateStationFilterOptions(result);
     const s = result.summary || {};
     const notice = $("partialNotice");
     if (s.partial) {
@@ -1358,7 +1901,7 @@
       if (p.status === "error") {
         throw new Error(p.error || "查询失败");
       }
-      state.timer = setTimeout(poll, 500);
+      state.timer = setTimeout(poll, 300);
     } catch (err) {
       showProgress(false);
       showError("查询失败：" + err.message);
@@ -1391,9 +1934,9 @@
       min_cross: Number($("minCross").value || 60),
       max_wait: Number($("maxWait").value || 720),
       sort: $("sort").value,
-      seat: state.seats[0] || "二等座",
+      seat: "二等座",
       price: true,
-      price_top: Number($("priceTop").value || 30),
+      price_top: 0,
       compare_official: $("compareOfficial").checked,
       refresh: !!forceRefresh
     };
@@ -1432,16 +1975,6 @@
   }
 
   function renderHubChips() {
-    const chips = state.selectedHubs.map((token) => {
-      const p = state.placeByValue[token];
-      const title = p ? p.sub : "";
-      const label = p ? p.name : token;
-      const kind = p ? p.kind : (String(token).startsWith("station:") ? "station" : "city");
-      return `<span class="hub-chip" title="${esc(title)}">${kindTagHtml(kind)}${esc(label)}<button type="button" data-remove-hub="${esc(token)}" title="移除">×</button></span>`;
-    });
-    $("hubSelectedChips").innerHTML = chips.length
-      ? chips.join("")
-      : '<span class="hint" style="margin:0">尚未选择</span>';
     $("hubSelectedCount").textContent = `已选 ${state.selectedHubs.length} 个`;
   }
 
@@ -1476,8 +2009,13 @@
     let places = [];
     let truncated = false;
     if (q) {
+      const key = q.replace(/\s+/g, "");
       places = state.allPlaces.filter((p) =>
-        p.name.toLowerCase().includes(q) || p.city.toLowerCase().includes(q) || p.value.toLowerCase().includes(q)
+        p.name.toLowerCase().includes(key) ||
+        String(p.city || "").toLowerCase().includes(key) ||
+        p.value.toLowerCase().includes(key) ||
+        (p.pyFull || "").includes(key) ||
+        (p.pyIni || "").includes(key)
       );
     } else if (state.smartHubs.length) {
       const fallback = state.hubMeta && state.hubMeta.fallback;
@@ -1553,7 +2091,6 @@
   function renderHubPicker() {
     const allMode = $("allHubsMode").checked;
     if (allMode) {
-      $("hubSelectedChips").innerHTML = '<span class="hint" style="margin:0">已选择查询全部城市，将忽略手动选择</span>';
       $("hubSelectedCount").textContent = "全部城市";
     } else {
       renderHubChips();
@@ -1644,24 +2181,11 @@
     }
   }
 
-  function readSeatsFromDom() {
-    state.seats = Array.from(
-      document.querySelectorAll('#seatChecks input[name="seatFilter"]:checked')
-    ).map((i) => i.value);
-    updateSettingsSummary();
-    if (state.result) applyFiltersAndRender();
-  }
-
   function updateSettingsSummary() {
     const btn = $("settingsBtn");
     if (!btn) return;
     const sortLabels = { duration: "耗时最短", depart: "出发最早", wait: "等待最短", price: "票价最低" };
-    const seatsText = !state.seats.length
-      ? "不限席别"
-      : state.seats.length === ALL_SEATS.length
-        ? "全部席别"
-        : state.seats.join("/");
-    btn.title = `同站最短 ${$("minSame").value} 分 · 跨站最短 ${$("minCross").value} 分 · 最长等待 ${$("maxWait").value} 分 · ${sortLabels[$("sort").value] || ""} · ${seatsText} · ${$("compareOfficial").checked ? "对比官方" : "不对比官方"}`;
+    btn.title = `同站最短 ${$("minSame").value} 分 · 跨站最短 ${$("minCross").value} 分 · 最长等待 ${$("maxWait").value} 分 · ${sortLabels[$("sort").value] || ""} · ${$("compareOfficial").checked ? "对比官方" : "不对比官方"}`;
   }
 
   function openModal(id) {
@@ -1689,15 +2213,6 @@
         closeModal("helpModal");
       }
     });
-    $("seatChecks").addEventListener("change", readSeatsFromDom);
-    $("seatAllBtn").addEventListener("click", () => {
-      document.querySelectorAll('#seatChecks input[name="seatFilter"]').forEach((i) => { i.checked = true; });
-      readSeatsFromDom();
-    });
-    $("seatNoneBtn").addEventListener("click", () => {
-      document.querySelectorAll('#seatChecks input[name="seatFilter"]').forEach((i) => { i.checked = false; });
-      readSeatsFromDom();
-    });
     ["minSame", "minCross", "maxWait", "sort", "compareOfficial"].forEach((id) => {
       $(id).addEventListener("change", updateSettingsSummary);
     });
@@ -1706,10 +2221,8 @@
       $("minCross").value = 60;
       $("maxWait").value = 720;
       $("sort").value = "duration";
-      $("priceTop").value = 30;
       $("compareOfficial").checked = true;
-      document.querySelectorAll('#seatChecks input[name="seatFilter"]').forEach((i) => { i.checked = true; });
-      readSeatsFromDom();
+      updateSettingsSummary();
     });
     $("settingsDoneBtn").addEventListener("click", () => closeModal("settingsModal"));
     updateSettingsSummary();
@@ -1733,7 +2246,8 @@
       if (!input) return;
       toggleHub(input.dataset.hubValue, input.checked);
     });
-    $("hubSelectedChips").addEventListener("click", (ev) => {
+    const hubChipsBox = $("hubSelectedChips");
+    if (hubChipsBox) hubChipsBox.addEventListener("click", (ev) => {
       const btn = ev.target.closest("button[data-remove-hub]");
       if (!btn) return;
       const value = btn.dataset.removeHub;
@@ -1769,12 +2283,28 @@
       state.kind = btn.dataset.kind;
       applyFiltersAndRender();
     });
-    $("filterText").addEventListener("input", (ev) => {
-      state.filterText = ev.target.value;
+    $("filterStation").addEventListener("change", (ev) => {
+      state.filterStation = ev.target.value;
       applyFiltersAndRender();
     });
     $("clientSort").addEventListener("change", (ev) => {
       state.clientSort = ev.target.value;
+      applyFiltersAndRender();
+    });
+    $("filterDepartTime").addEventListener("change", (ev) => {
+      state.departRange = ev.target.value;
+      applyFiltersAndRender();
+    });
+    $("filterHighSpeedBtn").addEventListener("click", (ev) => {
+      state.highSpeedOnly = !state.highSpeedOnly;
+      ev.currentTarget.classList.toggle("active", state.highSpeedOnly);
+      ev.currentTarget.setAttribute("aria-pressed", String(state.highSpeedOnly));
+      applyFiltersAndRender();
+    });
+    $("filterAvailableBtn").addEventListener("click", (ev) => {
+      state.onlyAvailable = !state.onlyAvailable;
+      ev.currentTarget.classList.toggle("active", state.onlyAvailable);
+      ev.currentTarget.setAttribute("aria-pressed", String(state.onlyAvailable));
       applyFiltersAndRender();
     });
     bindPlaceDropdown("fromCity");
@@ -1856,6 +2386,11 @@
           places.push(p);
           placeByValue[value] = p;
         }
+      });
+      places.forEach((p) => {
+        const parts = pinyinKey(p.name).split("|");
+        p.pyFull = parts[0] || "";
+        p.pyIni = parts[1] || "";
       });
       state.allPlaces = sortPlaces(places);
       state.placeByValue = placeByValue;

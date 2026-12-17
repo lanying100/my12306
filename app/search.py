@@ -369,25 +369,33 @@ def _adaptive_profile(config: Config, hub_count: int) -> dict[str, Any]:
             "start_rate": rate,
             "min_rate": rate,
             "step_interval": 0,
+            "recover_interval": 0,
+            "recover_step": 0.0,
         }
     if hub_count <= int(getattr(config, "adaptive_small_hubs", 5)):
         tier = "small"
-        workers = int(getattr(config, "adaptive_small_workers", 3))
-        start_rate = float(getattr(config, "adaptive_small_rate", 5.0))
+        workers = int(getattr(config, "adaptive_small_workers", 4))
+        start_rate = float(getattr(config, "adaptive_small_rate", 6.0))
     elif hub_count <= int(getattr(config, "adaptive_medium_hubs", 15)):
         tier = "medium"
-        workers = int(getattr(config, "adaptive_medium_workers", 3))
-        start_rate = float(getattr(config, "adaptive_medium_rate", 4.0))
+        workers = int(getattr(config, "adaptive_medium_workers", 4))
+        start_rate = float(getattr(config, "adaptive_medium_rate", 5.0))
     else:
         tier = "large"
-        workers = int(getattr(config, "adaptive_large_workers", 2))
-        start_rate = float(getattr(config, "adaptive_large_rate", 3.0))
+        workers = int(getattr(config, "adaptive_large_workers", 3))
+        start_rate = float(getattr(config, "adaptive_large_rate", 4.0))
     return {
         "tier": tier,
         "workers": max(1, workers),
         "start_rate": max(0.05, start_rate),
         "min_rate": max(0.05, float(getattr(config, "adaptive_min_rate", 1.5))),
-        "step_interval": max(0, int(getattr(config, "adaptive_step_interval", 10))),
+        "step_interval": max(0, int(getattr(config, "adaptive_step_interval", 20))),
+        "recover_interval": max(
+            0, int(getattr(config, "adaptive_recover_interval", 20))
+        ),
+        "recover_step": max(
+            0.0, float(getattr(config, "adaptive_recover_step", 0.5))
+        ),
     }
 
 
@@ -484,10 +492,12 @@ def search_transfers(
             start_rate=profile["start_rate"],
             min_rate=profile["min_rate"],
             step_interval=profile["step_interval"],
-            step_factor=float(getattr(config, "adaptive_step_factor", 0.75)),
+            step_factor=float(getattr(config, "adaptive_step_factor", 0.9)),
             capacity=max(
                 float(getattr(config, "rate_burst", 2.0)), float(profile["workers"])
             ),
+            recover_interval=profile["recover_interval"],
+            recover_step=profile["recover_step"],
         )
     workers = max(1, int(profile["workers"]))
 

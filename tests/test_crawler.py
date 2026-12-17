@@ -117,6 +117,31 @@ class TestRateLimiter(unittest.TestCase):
         limiter.acquire()
         self.assertAlmostEqual(clock.t - before, 1.0, places=6)
 
+    def test_adaptive_rate_recovers_on_success(self):
+        clock = FakeClock()
+        limiter = RateLimiter(rate_per_sec=2.0, burst=2.0, clock=clock.now, sleep=clock.sleep)
+        limiter.configure_adaptive(
+            start_rate=5.0,
+            min_rate=1.5,
+            step_interval=0,
+            step_factor=1.0,
+            capacity=1,
+            recover_interval=2,
+            recover_step=1.0,
+        )
+        limiter.on_rate_limit()
+        self.assertAlmostEqual(limiter.rate, 1.5, places=6)
+
+        limiter.on_success()
+        self.assertAlmostEqual(limiter.rate, 1.5, places=6)
+        limiter.on_success()
+        self.assertAlmostEqual(limiter.rate, 2.5, places=6)
+
+        for _ in range(10):
+            limiter.on_success()
+        # 恢复上限不超过起始速率
+        self.assertAlmostEqual(limiter.rate, 5.0, places=6)
+
 
 class TestCrawlerHttp(unittest.TestCase):
     def setUp(self):
@@ -126,7 +151,7 @@ class TestCrawlerHttp(unittest.TestCase):
     def tearDown(self):
         self._tmp.cleanup()
 
-    def test_session_rotates_every_10_requests(self):
+    def test_session_rotates_every_configured_requests(self):
         config = make_config(self.tmp_path)
         mode = {"mode": "ok"}
         sessions = []
@@ -138,17 +163,18 @@ class TestCrawlerHttp(unittest.TestCase):
             openers.append(op)
             return op
 
+        rotate = Crawler.SESSION_ROTATE
         with mock.patch.object(crawler_module, "_new_session", side_effect=fake_new_session):
             crawler = Crawler({}, {}, config, sleep=lambda s: None)
-            for _ in range(10):
+            for _ in range(rotate):
                 data = crawler.http_json("https://kyfw.12306.cn/test")
                 self.assertEqual(data, {"data": {"result": []}})
             self.assertEqual(len(sessions), 1)
-            self.assertEqual(len(openers[0].open_calls), 10)
+            self.assertEqual(len(openers[0].open_calls), rotate)
 
             crawler.http_json("https://kyfw.12306.cn/test")
             self.assertEqual(len(sessions), 2)
-            self.assertEqual(len(openers[0].open_calls), 10)
+            self.assertEqual(len(openers[0].open_calls), rotate)
             self.assertEqual(len(openers[1].open_calls), 1)
 
     def test_error_page_raises_rate_limit(self):

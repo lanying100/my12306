@@ -42,6 +42,9 @@ def attach_official_compare(
             else:
                 reason = "车次已查到但换乘间隔不满足约束（或同车/多段规则差异）"
             official_only.append({**op, "reason": reason})
+    # 给命中官方结果的换乘方案打标记，供前端展示来源标签
+    for plan in result["plans"] + result["same_train_plans"]:
+        plan["official_matched"] = plan_identity(plan) in official_keys
     for key, plan in our_map.items():
         if key not in official_keys:
             ours_only.append(

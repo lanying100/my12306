@@ -92,9 +92,13 @@ class RateLimiter:
         self._last: Optional[float] = None
         self._adaptive = False
         self._min_rate = self.rate
+        self._max_rate = self.rate
         self._step_interval = 0
         self._step_factor = 1.0
         self._acquired = 0
+        self._successes = 0
+        self._recover_interval = 0
+        self._recover_step = 0.0
 
     def configure_adaptive(
         self,
@@ -103,11 +107,14 @@ class RateLimiter:
         step_interval: int = 10,
         step_factor: float = 0.75,
         capacity: Optional[float] = None,
+        recover_interval: int = 0,
+        recover_step: float = 0.0,
     ) -> None:
-        """为一次查询配置分档起始速率和逐档降速参数。"""
+        """为一次查询配置分档起始速率、逐档降速与成功恢复参数。"""
         with self._lock:
             self._min_rate = max(0.05, float(min_rate))
-            self.rate = max(self._min_rate, float(start_rate))
+            self._max_rate = max(self._min_rate, float(start_rate))
+            self.rate = self._max_rate
             if capacity is not None:
                 self.capacity = max(1.0, float(capacity))
             self._tokens = self.capacity
@@ -116,6 +123,9 @@ class RateLimiter:
             self._step_interval = max(0, int(step_interval))
             self._step_factor = min(1.0, max(0.1, float(step_factor)))
             self._acquired = 0
+            self._successes = 0
+            self._recover_interval = max(0, int(recover_interval))
+            self._recover_step = max(0.0, float(recover_step))
 
     def on_rate_limit(self) -> None:
         """收到限流信号后立即降到最低速率并清空令牌。"""
@@ -125,6 +135,17 @@ class RateLimiter:
             self.rate = self._min_rate
             self._tokens = 0.0
             self._last = self._clock()
+            self._successes = 0
+
+    def on_success(self) -> None:
+        """请求成功时按间隔缓慢恢复速率，最高不超过起始速率。"""
+        with self._lock:
+            if not self._adaptive or self._recover_interval <= 0 or self._recover_step <= 0:
+                return
+            self._successes += 1
+            if self._successes >= self._recover_interval:
+                self._successes = 0
+                self.rate = min(self._max_rate, self.rate + self._recover_step)
 
     def acquire(self) -> None:
         while True:
@@ -191,7 +212,7 @@ class CircuitBreaker:
 class Crawler:
     """带全局限速与熔断的 12306 访问器。每个线程复用 cookie 会话，每 10 次轮换。"""
 
-    SESSION_ROTATE = 10
+    SESSION_ROTATE = 40
 
     def __init__(
         self,
@@ -229,7 +250,6 @@ class Crawler:
         op = getattr(self._tls, "op", None)
         count = getattr(self._tls, "count", 0)
         if op is None or count >= self.SESSION_ROTATE:
-            self.rate_limiter.acquire()
             factory = self._session_factory or _new_session
             op = factory()
             self._tls.op = op
@@ -277,6 +297,9 @@ class Crawler:
                 continue
             self._tls.count = getattr(self._tls, "count", 0) + 1
             self.circuit.record_success()
+            on_success = getattr(self.rate_limiter, "on_success", None)
+            if callable(on_success):
+                on_success()
             return data
 
     # ------------------------------------------------------------------
