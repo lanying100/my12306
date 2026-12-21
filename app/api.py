@@ -42,7 +42,11 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
 
     @app.get("/")
     def index_page():
-        return FileResponse(WEB_DIR / "index.html")
+        # 禁止浏览器缓存页面，避免手机端继续使用旧版样式
+        return FileResponse(
+            WEB_DIR / "index.html",
+            headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+        )
 
     @app.get("/pinyin_data.js")
     def pinyin_data():
