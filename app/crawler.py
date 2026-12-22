@@ -10,7 +10,7 @@ import time
 import urllib.parse
 import urllib.request
 from datetime import datetime, timedelta
-from typing import Any, Optional
+from typing import Any, Mapping, Optional
 
 from .station import city_rep_code
 
@@ -37,21 +37,34 @@ SEAT_FIELDS = [
     (26, "无座"),
     (33, "其他"),
 ]
-# 票价接口返回的席别编码
+# 票价接口返回的席别编码（含 12306 新旧两套编码与中文名去重）
 SEAT_CODE_NAME = {
     "9": "商务座",
     "A9": "商务座",
     "P": "特等座",
     "M": "一等座",
     "O": "二等座",
+    "D": "优选一等座",
     "6": "高级软卧",
+    "A6": "高级软卧",
     "4": "软卧",
+    "A4": "软卧",
     "3": "硬卧",
+    "A3": "硬卧",
     "2": "软座",
+    "A2": "软座",
     "1": "硬座",
+    "A1": "硬座",
+    "I": "一等卧",
+    "AI": "一等卧",
+    "J": "二等卧",
+    "AJ": "二等卧",
+    "F": "动卧",
     "WZ": "无座",
     "OT": "动卧",
 }
+# 票价接口中非席别的元信息字段，解析时忽略
+PRICE_META_KEYS = {"MIN"}
 
 
 class RateLimitError(RuntimeError):
@@ -370,17 +383,7 @@ class Crawler:
             f"&seat_types={leg['seat_types']}&train_date={leg['dep_date']}"
         )
         payload = self.http_json(url)
-        data = payload.get("data") or {}
-        prices: dict[str, float] = {}
-        for code, raw in data.items():
-            if code == "train_no":
-                continue
-            value = _price_value(raw)
-            if value is None:
-                continue
-            name = SEAT_CODE_NAME.get(code, code)
-            prices[name] = min(prices[name], value) if name in prices else value
-        return prices
+        return normalize_prices(payload.get("data") or {})
 
     # ------------------------------------------------------------------
     # 官方中转（候选枢纽与结果对比）
@@ -542,7 +545,25 @@ def parse_leg(row: str, query_date: str, by_code: dict[str, dict[str, Any]]) -> 
     }
 
 
+def normalize_prices(raw_prices: Mapping[str, Any]) -> dict[str, float]:
+    """将票价字典中的席别编码归一为中文席别名，忽略元信息字段并合并同席别价格。"""
+    prices: dict[str, float] = {}
+    for code, raw in (raw_prices or {}).items():
+        if code == "train_no" or code in PRICE_META_KEYS:
+            continue
+        value = _price_value(raw)
+        if value is None:
+            continue
+        name = SEAT_CODE_NAME.get(code, code)
+        prices[name] = min(prices[name], value) if name in prices else value
+    return prices
+
+
 def _price_value(raw: Any) -> Optional[float]:
+    if isinstance(raw, bool):
+        return None
+    if isinstance(raw, (int, float)):
+        return float(raw)
     if isinstance(raw, str):
         raw = raw.strip()
         if raw.startswith("¥"):

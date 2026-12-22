@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>城际换乘方案查询</title>
+<link rel="icon" type="image/png" href="/favicon.png">
+<link rel="apple-touch-icon" href="/favicon.png">
 <style>
   * { box-sizing: border-box; }
   /* 方案类型统一配色：直达=天蓝、同站换乘=绿、异站换乘=橙、同车换乘=蓝 */
@@ -21,6 +23,16 @@
     font-size: 14px;
     -webkit-font-smoothing: antialiased;
   }
+  /* 旧版 WebView / 安卓浏览器兼容：去掉系统默认按钮外观、点击高亮和聚焦边框，避免按钮出现突兀边框 */
+  html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  button {
+    -webkit-appearance: none;
+    appearance: none;
+    font-family: inherit;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button:focus { outline: none; }
+  button:focus-visible { outline: 2px solid #93c5fd; outline-offset: 2px; }
   .topbar {
     background: linear-gradient(120deg, #0b2a5b 0%, #1d4ed8 100%);
     color: #fff;
@@ -286,9 +298,9 @@
     font-size: 26px; font-weight: 800; line-height: 1.1; color: #0f172a;
     font-variant-numeric: tabular-nums; letter-spacing: -.3px;
   }
-  .jleg-time .next-day, .m-time .next-day {
+  .next-day {
     display: inline-block; font-size: 14px; font-weight: 800; line-height: 1.2;
-    color: #b45309; background: #fef3c7; border: 1px solid #fcd34d; border-radius: 5px;
+    color: #dc2626; background: #fee2e2; border: 1px solid #fca5a5; border-radius: 5px;
     padding: 1px 5px; margin-left: 3px; vertical-align: top; position: relative; top: 2px;
     letter-spacing: 0;
   }
@@ -327,7 +339,7 @@
   .badge.direct { background: var(--kind-direct-bg); color: var(--kind-direct); }
   .plan-foot.direct-foot { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 6px 18px; text-align: center; }
   .plan-foot.direct-foot .leg-tickets-line { flex-wrap: wrap; }
-  .price { white-space: nowrap; font-weight: 700; color: #b45309; font-variant-numeric: tabular-nums; }
+  .price { white-space: nowrap; font-weight: 700; color: #dc2626; font-variant-numeric: tabular-nums; }
   .price.none { color: #cbd5e1; font-weight: 400; }
   .price-chip.price-loading { color: #64748b; background: #f8fafc; }
   .price-chip.price-error { color: #b91c1c; background: #fef2f2; border-color: #fecaca; }
@@ -343,12 +355,29 @@
   .detail-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 12px; }
   .detail-leg { border: 1px solid #e2e8f0; border-radius: 10px; padding: 10px 12px; background: #fff; }
   .detail-leg h4 { margin: 0 0 6px; font-size: 13px; color: #0f172a; }
-  .detail-leg .meta { font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  .detail-leg .meta { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; font-size: 12px; color: #64748b; margin-bottom: 8px; }
+  .detail-leg .meta-item { white-space: nowrap; }
+  .detail-leg .meta-sep { color: #cbd5e1; }
   .prices { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
   .price-chip { font-size: 12px; color: #334155; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 2px 7px; }
-  .price-chip b { color: #b45309; font-weight: 600; }
+  .price-chip b { color: #dc2626; font-weight: 600; }
   .price-chip.selected { border-color: #93c5fd; background: #eff6ff; }
   .seat-group { margin-top: 8px; font-size: 12px; color: #64748b; }
+  /* 电脑端展开明细：余票与票价合并为一行展示 */
+  .seat-merged-line { display: flex; align-items: flex-start; gap: 4px; margin-top: 8px; }
+  .seat-merged-label { flex: none; font-size: 12px; color: #64748b; line-height: 22px; white-space: nowrap; }
+  .seat-merged-list { display: flex; flex-wrap: wrap; gap: 3px; min-width: 0; }
+  .seat-combo {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 1px 5px; border: 1px solid #e2e8f0; border-radius: 6px;
+    background: #f8fafc; font-size: 11.5px; color: #334155; white-space: nowrap;
+  }
+  .seat-combo.sold { opacity: .55; }
+  .seat-combo-name { font-weight: 600; color: #0f172a; }
+  .seat-combo-price { color: #dc2626; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .seat-combo-avail { font-size: 10.5px; font-weight: 700; padding: 0; }
+  .seat-combo-avail.ok, .seat-combo-avail.few { color: #15803d; }
+  .seat-combo-avail.none { color: #94a3b8; }
   /* 换乘中转点选择（紧凑布局） */
   .form-grid > .hub-picker { flex: 1 0 100%; order: 3; margin-top: 0; border-top: 1px solid #e2e8f0; padding-top: 9px; }
   .hub-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 6px; }
@@ -390,17 +419,19 @@
   .empty { padding: 28px; text-align: center; color: #94a3b8; }
   /* 帮助图标与弹框 */
   .help-btn {
-    width: 28px; height: 28px; border-radius: 50%; border: 1px solid rgba(255,255,255,.5);
-    background: rgba(255,255,255,.16); color: #fff; font-weight: 700; font-size: 14px;
-    cursor: pointer; line-height: 1; flex: none;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; padding: 0; border: none; border-radius: 50%;
+    background: rgba(255,255,255,.16); color: #fff; cursor: pointer; flex: none;
+    transition: background .15s;
   }
+  .help-btn svg { display: block; width: 20px; height: 20px; }
   .help-btn:hover { background: rgba(255,255,255,.28); }
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(15, 23, 42, .45); z-index: 100;
+    position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 42, .45); z-index: 100;
     display: flex; align-items: center; justify-content: center; padding: 16px;
   }
   .modal {
-    background: #fff; border-radius: 12px; width: min(680px, 100%); max-height: 86vh;
+    background: #fff; border-radius: 12px; width: 100%; max-width: 680px; max-height: 86vh;
     display: flex; flex-direction: column; overflow: hidden;
     box-shadow: 0 12px 40px rgba(15, 23, 42, .25);
   }
@@ -436,6 +467,12 @@
   .seat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .modal-tip { font-size: 12px; color: #64748b; line-height: 1.6; }
   @media (min-width: 900px) {
+    /* 电脑端卡片价格加载提示：缩小为浅色胶囊，避免与价格数字同样醒目 */
+    .plan-card-right .price.none { font-size: 12px; font-weight: 500; color: #64748b; }
+    .plan-card-right .price.none.price-pending {
+      color: #2563eb; background: #eff6ff; border: 1px solid #bfdbfe;
+      border-radius: 999px; padding: 2px 9px; font-weight: 600;
+    }
     .journey-desktop {
       display: grid;
       grid-template-columns: minmax(104px, .85fr) minmax(130px, 1.3fr) minmax(240px, 1.8fr) minmax(130px, 1.3fr) minmax(104px, .85fr);
@@ -508,6 +545,39 @@
     .form-grid .field input { height: 38px; }
     .hub-options { max-height: 142px; gap: 5px; padding: 5px; }
     .hub-option { padding: 4px 9px; font-size: 12px; }
+    .result-toolbar { gap: 6px; }
+    .tabs { flex: 1 1 100%; width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px; }
+    .tab {
+      display: flex; align-items: center; justify-content: center;
+      padding: 6px 1px; font-size: 11px; white-space: nowrap; min-width: 0;
+    }
+    .tab-count { margin-left: 2px; padding: 0 3px; min-width: 14px; font-size: 9.5px; line-height: 15px; }
+    /* 手机端筛选条：两行四列网格，控件统一高度/字号/圆角，视觉更整齐 */
+    .toolbar-right {
+      width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 6px; align-items: stretch;
+    }
+    .toolbar-right select,
+    .toolbar-right .filter-chip {
+      width: 100%; min-width: 0; height: 30px; margin: 0;
+      padding: 0 8px; border: 1px solid #dbe3ee; border-radius: 8px;
+      background-color: #fff; color: #475569; font-size: 12px;
+    }
+    .toolbar-right select {
+      -webkit-appearance: none; appearance: none;
+      line-height: 28px; padding-right: 22px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%2364748b' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+      background-repeat: no-repeat; background-position: right 8px center; background-size: 9px 6px;
+    }
+    .toolbar-right #filterStation, .toolbar-right #filterDepartTime, .toolbar-right #clientSort { grid-column: span 2; max-width: none; }
+    .toolbar-right #filterHighSpeedBtn, .toolbar-right #filterAvailableBtn {
+      grid-column: span 1; display: inline-flex; align-items: center; justify-content: center;
+      padding: 0 2px; border-radius: 8px; text-align: center;
+    }
+    .toolbar-right .filter-chip.active {
+      background-color: #eff6ff; border-color: #60a5fa; color: #1d4ed8; font-weight: 600;
+    }
+    .toolbar-right .ghost-btn { grid-column: 1 / -1; }
     .plans-list { gap: 8px; }
     .plan-card { padding: 10px; }
     .plan-card-top { margin-bottom: 6px; gap: 6px; }
@@ -516,26 +586,30 @@
     .plan-tags .badge, .plan-tags .source-tag { font-size: 10.5px; padding: 1px 7px; }
     .plan-card-right { margin-left: auto; gap: 0; }
     .plan-card-right .plan-seat-label, .plan-card-right .plan-toggle { display: none; }
-    .plan-card-right .price { font-size: 18px; color: #e11d48; }
+    .plan-card-right .price { font-size: 18px; color: #dc2626; }
     .plan-card-right .price.none { font-size: 11.5px; font-weight: 400; color: #94a3b8; }
     .m-time { font-size: 22px; }
-    .m-time .next-day { font-size: 10.5px; top: 0; padding: 0 3px; margin-left: 2px; }
+    .m-time .next-day { font-size: 12.5px; top: 0; padding: 0 4px; margin-left: 3px; }
     .direct-desktop { display: none; }
     .journey-mobile { display: block; }
     .plan-foot { display: flex; flex-direction: column; gap: 5px; margin-top: 6px; padding-top: 0; border-top: none; }
     .plan-foot.direct-foot { align-items: flex-start; justify-content: flex-start; text-align: left; gap: 5px; }
-    .plan-foot .leg-tickets-line { flex-wrap: wrap; align-items: center; gap: 4px 6px; }
+    .plan-foot .leg-tickets-line { flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; }
+    .plan-foot.direct-foot .leg-tickets-line { flex-wrap: nowrap; width: 100%; }
     .leg-step {
-      display: inline-flex; align-items: center; height: 17px; padding: 0 5px;
+      display: inline-flex; align-items: center; justify-content: center;
+      flex: 0 0 26px; width: 26px; height: 17px; padding: 0;
       border-radius: 4px; background: #f1f5f9; color: #64748b; font-size: 10.5px;
       font-weight: 600; white-space: nowrap;
     }
     .train-label { font-size: 11.5px; font-weight: 700; color: #1d4ed8; }
+    /* 换乘方案两行车次号固定占位，不同长度车次号后的席别保持上下对齐 */
+    .plan-foot:not(.direct-foot) .leg-tickets-line .train-label { flex: 0 0 40px; width: 40px; }
     .train-label-suffix { display: none; }
     .desktop-tickets { display: none !important; }
-    .tickets.mobile-tickets { display: flex; flex-wrap: wrap; align-items: center; row-gap: 3px; max-width: none; }
-    .m-ticket { display: inline-flex; align-items: baseline; gap: 3px; font-size: 11.5px; white-space: nowrap; }
-    .m-ticket + .m-ticket { margin-left: 7px; padding-left: 7px; border-left: 1px solid #e2e8f0; }
+    .tickets.mobile-tickets { display: flex; flex-wrap: nowrap; align-items: center; min-width: 0; max-width: none; overflow: hidden; }
+    .m-ticket { display: inline-flex; align-items: baseline; gap: 2px; font-size: 11px; white-space: nowrap; flex: none; }
+    .m-ticket + .m-ticket { margin-left: 4px; padding-left: 4px; border-left: 1px solid #e2e8f0; }
     .m-seat { color: #64748b; }
     .m-num { font-weight: 700; }
     .m-ticket.ok .m-num { color: #15803d; }
@@ -570,7 +644,7 @@
       display: inline-flex; align-items: flex-start; font-size: 20px; font-weight: 700; line-height: 1.15;
       color: #0f172a; font-variant-numeric: tabular-nums; letter-spacing: -.2px;
     }
-    .dm-time .next-day { font-size: 10px; padding: 0 3px; margin-left: 3px; top: 1px; }
+    .dm-time .next-day { font-size: 12.5px; padding: 0 4px; margin-left: 3px; top: 1px; }
     .dm-dur { font-size: 11px; color: #94a3b8; padding: 3px 0 3px 1px; font-variant-numeric: tabular-nums; }
     .dm-stations { display: flex; flex-direction: column; justify-content: space-between; gap: 10px; min-width: 0; padding: 2px 0; }
     .dm-station {
@@ -614,18 +688,17 @@
     .dm-seat-chip.sold { opacity: .55; }
     .dm-seat-name { font-size: 12.5px; font-weight: 700; color: #0f172a; white-space: nowrap; }
     .dm-seat-meta { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; white-space: nowrap; }
-    .dm-seat-price { color: #334155; font-weight: 600; font-variant-numeric: tabular-nums; }
+    .dm-seat-price { color: #dc2626; font-weight: 600; font-variant-numeric: tabular-nums; }
     .dm-seat-sep { color: #cbd5e1; }
-    .dm-seat-avail.ok { color: #15803d; }
-    .dm-seat-avail.few { color: #ea580c; }
+    .dm-seat-avail.ok, .dm-seat-avail.few { color: #15803d; }
     .dm-seat-empty { font-size: 12px; color: #94a3b8; }
     /* 更换班次底部弹层 */
     .sheet-backdrop {
-      position: fixed; inset: 0; z-index: 110; display: flex; align-items: flex-end; justify-content: center;
+      position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 110; display: flex; align-items: flex-end; justify-content: center;
       background: rgba(15, 23, 42, .45);
     }
     .sheet {
-      width: min(560px, 100%); max-height: 78vh; display: flex; flex-direction: column;
+      width: 100%; max-width: 560px; max-height: 78vh; display: flex; flex-direction: column;
       background: #fff; border-radius: 16px 16px 0 0; box-shadow: 0 -8px 30px rgba(15, 23, 42, .2); overflow: hidden;
     }
     .sheet-head {
@@ -651,6 +724,7 @@
     .sheet-train-dur { font-size: 11.5px; color: #64748b; }
     .sheet-train-times { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: #334155; }
     .sheet-train-time { font-weight: 700; color: #0f172a; font-variant-numeric: tabular-nums; }
+    .sheet-train-time .next-day { font-size: 11px; padding: 0 3px; margin-left: 2px; vertical-align: middle; top: 0; }
     .sheet-train-stations {
       flex: 1; min-width: 0; font-size: 12px; color: #64748b;
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -664,12 +738,107 @@
     .jleg-station { font-size: 12px; }
     .plan-card-right { margin-left: 0; }
   }
+  /* 旧版 WebView（Android 9 等，Chromium < 84）不支持 flex 布局 gap 时的间距兜底；
+     由下方脚本检测到不支持时给 <html> 加 no-flex-gap，新浏览器不会命中这些规则 */
+  html.no-flex-gap .topbar-inner > * { margin-right: 12px; }
+  html.no-flex-gap .topbar-inner > * { margin-bottom: 12px; }
+  html.no-flex-gap .brand > *:not(:last-child) { margin-right: 10px; }
+  html.no-flex-gap .form-grid > * { margin-right: 12px; }
+  html.no-flex-gap .form-grid > * { margin-bottom: 10px; }
+  html.no-flex-gap .form-actions > * { margin-right: 8px; }
+  html.no-flex-gap .form-actions > * { margin-bottom: 8px; }
+  html.no-flex-gap .place-option > *:not(:last-child) { margin-right: 7px; }
+  html.no-flex-gap .checkbox-field label > *:not(:last-child) { margin-right: 6px; }
+  html.no-flex-gap .result-toolbar > * { margin-right: 10px; }
+  html.no-flex-gap .result-toolbar > * { margin-bottom: 10px; }
+  html.no-flex-gap .tabs > * { margin-right: 6px; }
+  html.no-flex-gap .tabs > * { margin-bottom: 6px; }
+  @media (max-width: 899px) {
+    html.no-flex-gap .tabs > * { margin-right: 0; margin-bottom: 0; }
+    html.no-flex-gap .toolbar-right > * { margin-right: 0; margin-bottom: 0; }
+    html.no-flex-gap .leg-tickets-line > * { margin-right: 0; margin-bottom: 0; }
+  }
+  html.no-flex-gap .source-tag > *:not(:last-child) { margin-right: 4px; }
+  html.no-flex-gap .toolbar-right > * { margin-right: 8px; }
+  html.no-flex-gap .toolbar-right > * { margin-bottom: 8px; }
+  html.no-flex-gap .plans-list > *:not(:last-child) { margin-bottom: 10px; }
+  html.no-flex-gap .plan-card-top > * { margin-right: 10px; }
+  html.no-flex-gap .plan-card-top > * { margin-bottom: 10px; }
+  html.no-flex-gap .plan-tags > * { margin-right: 8px; }
+  html.no-flex-gap .plan-tags > * { margin-bottom: 8px; }
+  html.no-flex-gap .plan-card-right > *:not(:last-child) { margin-right: 8px; }
+  html.no-flex-gap .m-mid > *:not(:last-child) { margin-bottom: 2px; }
+  html.no-flex-gap .jleg-end > *:not(:last-child) { margin-bottom: 2px; }
+  html.no-flex-gap .jleg-mid > *:not(:last-child) { margin-bottom: 4px; }
+  html.no-flex-gap .jleg-line > *:not(:last-child) { margin-right: 6px; }
+  html.no-flex-gap .journey-transfer > * { margin-right: 6px; }
+  html.no-flex-gap .journey-transfer > * { margin-bottom: 6px; }
+  html.no-flex-gap .plan-foot > * { margin-right: 18px; }
+  html.no-flex-gap .plan-foot > * { margin-bottom: 6px; }
+  html.no-flex-gap .leg-tickets-line > * { margin-right: 5px; }
+  html.no-flex-gap .leg-tickets-line > * { margin-bottom: 5px; }
+  html.no-flex-gap .pager > *:not(:last-child) { margin-right: 12px; }
+  html.no-flex-gap .plan-foot.direct-foot > * { margin-right: 18px; }
+  html.no-flex-gap .plan-foot.direct-foot > * { margin-bottom: 6px; }
+  html.no-flex-gap .tickets > * { margin-right: 4px; }
+  html.no-flex-gap .tickets > * { margin-bottom: 4px; }
+  html.no-flex-gap .prices > * { margin-right: 5px; }
+  html.no-flex-gap .prices > * { margin-bottom: 5px; }
+  html.no-flex-gap .hub-head > * { margin-right: 8px; }
+  html.no-flex-gap .hub-head > * { margin-bottom: 6px; }
+  html.no-flex-gap .hub-actions > * { margin-right: 6px; }
+  html.no-flex-gap .hub-actions > * { margin-bottom: 6px; }
+  html.no-flex-gap .inline-check > *:not(:last-child) { margin-right: 4px; }
+  html.no-flex-gap .hub-toolbar > * { margin-right: 8px; }
+  html.no-flex-gap .hub-toolbar > * { margin-bottom: 6px; }
+  html.no-flex-gap .hub-options > * { margin-right: 6px; }
+  html.no-flex-gap .hub-options > * { margin-bottom: 6px; }
+  html.no-flex-gap .modal-head > *:not(:last-child) { margin-right: 10px; }
+  html.no-flex-gap .modal-body > *:not(:last-child) { margin-bottom: 14px; }
+  html.no-flex-gap .help-row > * { margin-right: 8px; }
+  html.no-flex-gap .help-row > * { margin-bottom: 6px; }
+  html.no-flex-gap .help-demo-tag > *:not(:last-child) { margin-right: 4px; }
+  html.no-flex-gap .modal-foot > *:not(:last-child) { margin-right: 8px; }
+  html.no-flex-gap .seat-checks > * { margin-right: 14px; }
+  html.no-flex-gap .seat-checks > * { margin-bottom: 8px; }
+  html.no-flex-gap .seat-checks label > *:not(:last-child) { margin-right: 5px; }
+  html.no-flex-gap .seat-actions > * { margin-right: 8px; }
+  html.no-flex-gap .seat-actions > * { margin-bottom: 8px; }
+  @media (min-width: 900px) {
+    html.no-flex-gap .tl-end > *:not(:last-child) { margin-bottom: 2px; }
+    html.no-flex-gap .tl-leg > *:not(:last-child) { margin-bottom: 4px; }
+    html.no-flex-gap .tl-transfer > *:not(:last-child) { margin-bottom: 5px; }
+    html.no-flex-gap .tl-hub-block > *:not(:last-child) { margin-bottom: 2px; }
+  }
+  @media (max-width: 899px) {
+    html.no-flex-gap .plan-foot > *:not(:last-child) { margin-bottom: 5px; }
+    html.no-flex-gap .tickets.mobile-tickets > * { margin-bottom: 0; }
+    html.no-flex-gap .m-ticket > *:not(:last-child) { margin-right: 2px; }
+    html.no-flex-gap .dm-leg > *:not(:last-child) { margin-bottom: 5px; }
+    html.no-flex-gap .dm-leg-head > *:not(:last-child) { margin-right: 6px; }
+    html.no-flex-gap .dm-change > *:not(:last-child) { margin-right: 2px; }
+    html.no-flex-gap .dm-times > *:not(:last-child) { margin-bottom: 3px; }
+    html.no-flex-gap .dm-stations > *:not(:last-child) { margin-bottom: 10px; }
+    html.no-flex-gap .dm-transfer > * { margin-right: 8px; }
+    html.no-flex-gap .dm-transfer > * { margin-bottom: 6px; }
+    html.no-flex-gap .dm-seats-card > *:not(:last-child) { margin-bottom: 8px; }
+    html.no-flex-gap .dm-seat-row > *:not(:last-child) { margin-right: 8px; }
+    html.no-flex-gap .dm-seats > *:not(:last-child) { margin-right: 6px; }
+    html.no-flex-gap .dm-seat-chip > *:not(:last-child) { margin-bottom: 3px; }
+    html.no-flex-gap .dm-seat-meta > *:not(:last-child) { margin-right: 4px; }
+    html.no-flex-gap .sheet-head > *:not(:last-child) { margin-right: 10px; }
+    html.no-flex-gap .sheet-list > *:not(:last-child) { margin-bottom: 8px; }
+    html.no-flex-gap .sheet-train > *:not(:last-child) { margin-bottom: 5px; }
+    html.no-flex-gap .sheet-train-top > *:not(:last-child) { margin-right: 8px; }
+    html.no-flex-gap .sheet-train-times > *:not(:last-child) { margin-right: 8px; }
+    html.no-flex-gap .sheet-train-tickets > * { margin-bottom: 3px; }
+  }
 </style>
 </head>
 <body>
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand">城际换乘方案查询 <span class="tag debug-only hidden">本地时刻表库</span><button type="button" id="helpBtn" class="help-btn" title="帮助与说明" aria-label="帮助与说明">?</button></div>
+    <div class="brand"><span class="brand-title">城际换乘方案查询</span><span class="tag debug-only hidden">本地时刻表库</span><button type="button" id="helpBtn" class="help-btn" title="帮助与说明" aria-label="帮助与说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.45.9c0 1.9-2.75 2.7-2.75 2.7"/><circle cx="12" cy="16.9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
     <div class="sub debug-only hidden">最多 1 次换乘 · 本地时刻表缓存优先</div>
   </div>
 </header>
@@ -993,6 +1162,24 @@
 (function () {
   "use strict";
 
+  // 旧版 WebView 兼容：chromium < 84 的 flex 布局不支持 gap，检测后加 no-flex-gap 走 margin 兜底
+  (function detectFlexGap() {
+    try {
+      const probe = document.createElement("div");
+      probe.style.cssText = "position:absolute;left:-9999px;top:0;visibility:hidden;display:flex;gap:2px;width:100px;";
+      const a = document.createElement("i");
+      const b = document.createElement("i");
+      a.style.cssText = "display:block;width:10px;height:1px;flex:none;";
+      b.style.cssText = "display:block;width:10px;height:1px;flex:none;";
+      probe.appendChild(a);
+      probe.appendChild(b);
+      document.body.appendChild(probe);
+      const supported = b.getBoundingClientRect().left - a.getBoundingClientRect().right > 1.5;
+      probe.parentNode.removeChild(probe);
+      if (!supported) document.documentElement.classList.add("no-flex-gap");
+    } catch (e) {}
+  })();
+
   const $ = (id) => document.getElementById(id);
   const DEBUG = new URLSearchParams(location.search).get("debug") === "true";
   const PLAN_PAGE_SIZE = 20;
@@ -1303,10 +1490,45 @@
     return seats.join("/") + "合计";
   }
 
+  // 12306 票价接口可能返回 A1/A3 等旧席别编码，前端统一映射为中文名并去重，避免出现内部编码
+  const SEAT_CODE_NAMES = {
+    "9": "商务座", "A9": "商务座", "P": "特等座", "M": "一等座", "O": "二等座", "D": "优选一等座",
+    "6": "高级软卧", "A6": "高级软卧", "4": "软卧", "A4": "软卧", "3": "硬卧", "A3": "硬卧",
+    "2": "软座", "A2": "软座", "1": "硬座", "A1": "硬座", "I": "一等卧", "AI": "一等卧",
+    "J": "二等卧", "AJ": "二等卧", "F": "动卧", "WZ": "无座", "OT": "动卧"
+  };
+
+  function normalizeSeatName(name) {
+    return SEAT_CODE_NAMES[name] || name;
+  }
+
+  function normalizeSeatPrices(prices) {
+    const out = {};
+    Object.entries(prices || {}).forEach(([k, v]) => {
+      if (k === "train_no" || k === "MIN") return;
+      const num = Number(v);
+      if (!Number.isFinite(num)) return;
+      const name = normalizeSeatName(k);
+      if (out[name] === undefined || num < out[name]) out[name] = num;
+    });
+    return out;
+  }
+
+  function normalizeTickets(tickets) {
+    const out = {};
+    Object.entries(tickets || {}).forEach(([k, v]) => {
+      const name = normalizeSeatName(k);
+      if (out[name] === undefined || (ticketLevel(out[name]) === "none" && ticketLevel(v) !== "none")) {
+        out[name] = v;
+      }
+    });
+    return out;
+  }
+
   function planPrice(plan) {
     let total = 0;
     for (const leg of plan.legs) {
-      const prices = leg.prices || {};
+      const prices = normalizeSeatPrices(leg.prices);
       const keys = Object.keys(prices);
       if (!keys.length) return null;
       const base = baseSeatForLeg(leg);
@@ -1329,7 +1551,7 @@
     const price = planPrice(plan);
     if (price != null) return `<span class="price">¥${price}</span>`;
     const loading = state.fullPriceLoading || state.priceLoading.has(idx);
-    return `<span class="price none">${loading ? "查询中…" : "—"}</span>`;
+    return `<span class="price none${loading ? " price-pending" : ""}">${loading ? "查询中…" : "—"}</span>`;
   }
 
   function ticketClass(val) {
@@ -1339,7 +1561,7 @@
   }
 
   function ticketsHtml(tickets, limit) {
-    const entries = Object.entries(tickets || {});
+    const entries = Object.entries(normalizeTickets(tickets));
     if (!entries.length) return '<span class="ticket no">无余票信息</span>';
     const shown = limit ? entries.slice(0, limit) : entries;
     return shown
@@ -1378,7 +1600,7 @@
   }
 
   function mobileTicketsHtml(tickets) {
-    const entries = Object.entries(tickets || {})
+    const entries = Object.entries(normalizeTickets(tickets))
       .filter(([, v]) => ticketLevel(v) !== "none")
       .slice(0, 4);
     if (!entries.length) return '<span class="m-ticket-empty">暂无余票</span>';
@@ -1390,14 +1612,29 @@
       .join("");
   }
 
-  function nextDayLabel(leg) {
-    const departDate = leg.depart_date || (leg.depart || "").slice(0, 10);
-    const arriveDate = leg.arrive_date || (leg.arrive || "").slice(0, 10);
+  function nextDayHtml(departDate, arriveDate) {
     if (!departDate || !arriveDate || arriveDate <= departDate) return "";
     const days = Math.round(
       (new Date(arriveDate + "T00:00:00") - new Date(departDate + "T00:00:00")) / 86400000
     );
     return days > 0 ? `<sup class="next-day">+${days}</sup>` : "";
+  }
+
+  function nextDayLabel(leg) {
+    const departDate = leg.depart_date || (leg.depart || "").slice(0, 10);
+    const arriveDate = leg.arrive_date || (leg.arrive || "").slice(0, 10);
+    return nextDayHtml(departDate, arriveDate);
+  }
+
+  // 行程总览跨日标记：以首段出发日期为基准，对比末段到达日期（如夜间换乘次日到达）
+  function planNextDayLabel(plan, firstLeg, lastLeg) {
+    const departDate =
+      (firstLeg && (firstLeg.depart_date || (firstLeg.depart || "").slice(0, 10))) ||
+      (plan && (plan.depart || "").slice(0, 10)) || "";
+    const arriveDate =
+      (lastLeg && (lastLeg.arrive_date || (lastLeg.arrive || "").slice(0, 10))) ||
+      (plan && (plan.arrive || "").slice(0, 10)) || "";
+    return nextDayHtml(departDate, arriveDate);
   }
 
   function legCardHtml(leg) {
@@ -1467,7 +1704,7 @@
           ${waitText ? `<div class="m-wait ${kindClass}">${waitText}</div>` : ""}
         </div>
         <div class="m-end">
-          <div class="m-time">${esc(l2.arrive_time)}${nextDayLabel(l2)}</div>
+          <div class="m-time">${esc(l2.arrive_time)}${planNextDayLabel(plan, l1, l2)}</div>
           <div class="m-station" title="${esc(l2.to_station)}">${esc(l2.to_station)}</div>
         </div>
       </div>
@@ -1510,7 +1747,7 @@
         <div class="jleg-line"><span class="jleg-dur">历时 ${esc(fmtDur(l2.duration_min))}</span></div>
       </div>
       <div class="tl-end tl-arr">
-        <div class="jleg-time">${esc(l2.arrive_time)}${nextDayLabel(l2)}</div>
+        <div class="jleg-time">${esc(l2.arrive_time)}${planNextDayLabel(plan, l1, l2)}</div>
         <div class="jleg-station" title="${esc(l2.to_station)}">${esc(l2.to_station)}</div>
       </div>
     </div>`;
@@ -1662,7 +1899,7 @@
         const key = chunkKeys[j];
         if (!key) return;
         const refs = legRefsByKey.get(key) || [];
-        const prices = item && item.prices ? item.prices : {};
+        const prices = normalizeSeatPrices(item && item.prices);
         if (Object.keys(prices).length) {
           refs.forEach((leg) => { leg.prices = prices; });
         } else if (item && item.error) {
@@ -1958,7 +2195,7 @@
       (data.legs || []).forEach((item, i) => {
         const leg = missingLegs[i];
         if (!leg) return;
-        const prices = item && item.prices ? item.prices : {};
+        const prices = normalizeSeatPrices(item && item.prices);
         if (Object.keys(prices).length) {
           leg.prices = prices;
           updated += 1;
@@ -2002,8 +2239,8 @@
   }
 
   function dmSeatChipsHtml(leg) {
-    const tickets = leg.tickets || {};
-    const prices = leg.prices || {};
+    const tickets = normalizeTickets(leg.tickets);
+    const prices = normalizeSeatPrices(leg.prices);
     const priceEntries = Object.entries(prices).sort((a, b) => Number(a[1]) - Number(b[1]));
     const names = [];
     priceEntries.forEach(([k]) => { if (!names.includes(k)) names.push(k); });
@@ -2069,20 +2306,63 @@
     </div>`;
   }
 
+  function metaDateLabel(dateStr) {
+    const parts = String(dateStr || "").slice(0, 10).split("-");
+    if (parts.length !== 3 || !parts[1] || !parts[2]) return "";
+    return `${parts[1].padStart(2, "0")}月${parts[2].padStart(2, "0")}日`;
+  }
+
+  function legMetaHtml(leg) {
+    const depDate = leg.depart_date || String(leg.dep || "").slice(0, 10);
+    const arrDate = leg.arrive_date || String(leg.arr || "").slice(0, 10);
+    const dateLabel = metaDateLabel(depDate);
+    let arrText = fmtTime(leg.arr);
+    if (depDate && arrDate && arrDate > depDate) {
+      const days = Math.round(
+        (new Date(arrDate + "T00:00:00") - new Date(depDate + "T00:00:00")) / 86400000
+      );
+      if (days > 0) arrText = `${days === 1 ? "次日" : `第${days + 1}天`} ${arrText}`;
+    }
+    const dateHtml = dateLabel
+      ? `<span class="meta-item">${esc(dateLabel)}</span><span class="meta-sep">|</span>`
+      : "";
+    return `${dateHtml}<span class="meta-item">${esc(fmtTime(leg.dep))} 开 → ${esc(arrText)} 到</span><span class="meta-sep">|</span><span class="meta-item">历时 ${esc(fmtDur(leg.duration_min))}</span>`;
+  }
+
+  function desktopSeatComboHtml(leg) {
+    const tickets = normalizeTickets(leg.tickets);
+    const prices = normalizeSeatPrices(leg.prices);
+    const names = Object.keys(tickets);
+    Object.entries(prices)
+      .sort((a, b) => a[1] - b[1])
+      .forEach(([k]) => { if (!names.includes(k)) names.push(k); });
+    if (!names.length) return '<span class="price-chip price-loading">正在查询实时票价…</span>';
+    const chips = names.map((name) => {
+      const availRaw = tickets[name];
+      const hasAvail = availRaw !== undefined && availRaw !== null && availRaw !== "";
+      const level = hasAvail ? ticketLevel(availRaw) : "";
+      const price = prices[name];
+      const sold = hasAvail && level === "none";
+      const parts = [`<span class="seat-combo-name">${esc(name)}</span>`];
+      if (price !== undefined) parts.push(`<span class="seat-combo-price">¥${esc(price)}</span>`);
+      if (hasAvail) parts.push(`<span class="seat-combo-avail ${level}">${esc(availRaw)}</span>`);
+      return `<span class="seat-combo${sold ? " sold" : ""}">${parts.join("")}</span>`;
+    }).join("");
+    const loading = !Object.keys(prices).length
+      ? '<span class="price-chip price-loading">票价查询中…</span>'
+      : "";
+    return chips + loading;
+  }
+
   function detailPanelHtml(plan, idx) {
     const legsHtml = plan.legs.map((leg, i) => {
-      const prices = leg.prices || {};
-      const priceEntries = Object.entries(prices);
-      const priceHtml = priceEntries.length
-        ? priceEntries.sort((a, b) => a[1] - b[1]).map(([k, v]) => `<span class="price-chip">${esc(k)} <b>¥${esc(v)}</b></span>`).join("")
-        : '<span class="price-chip price-loading">正在查询实时票价…</span>';
       return `<div class="detail-leg">
         <h4>第 ${i + 1} 程：${esc(leg.train_code)}　${esc(leg.from_station)} → ${esc(leg.to_station)}</h4>
-        <div class="meta">${esc(fmtDateTime(leg.dep))} 开 → ${esc(fmtDateTime(leg.arr))} 到　历时 ${esc(fmtDur(leg.duration_min))}　出发日期 ${esc(leg.depart_date)}</div>
-        <div class="seat-group">余票：</div>
-        <div class="tickets">${ticketsHtml(leg.tickets, 0)}</div>
-        <div class="seat-group">票价（查询时实时）：</div>
-        <div class="prices">${priceHtml}</div>
+        <div class="meta">${legMetaHtml(leg)}</div>
+        <div class="seat-merged-line">
+          <span class="seat-merged-label">票价/余票：</span>
+          <div class="seat-merged-list">${desktopSeatComboHtml(leg)}</div>
+        </div>
       </div>`;
     }).join("");
     const dmBodyHtml = plan.legs.map((leg, i) => {

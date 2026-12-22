@@ -11,7 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
-from .crawler import RateLimitError
+from .crawler import RateLimitError, normalize_prices
 from .hubs import (
     default_hub_specs,
     hub_display_label,
@@ -21,6 +21,7 @@ from .hubs import (
 from .search import SearchParams
 
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+ICON_PATH = Path(__file__).resolve().parent.parent / "icon.png"
 logger = logging.getLogger(__name__)
 
 
@@ -51,6 +52,16 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
     @app.get("/pinyin_data.js")
     def pinyin_data():
         return FileResponse(WEB_DIR / "pinyin_data.js", media_type="application/javascript")
+
+    @app.get("/icon.png")
+    @app.get("/favicon.png")
+    @app.get("/favicon.ico")
+    def site_icon():
+        return FileResponse(
+            ICON_PATH,
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
 
     @app.get("/api/cities")
     def api_cities():
@@ -206,7 +217,13 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
         if job is None:
             return JSONResponse(status_code=404, content={"error": "任务不存在"})
         if job["status"] == "done" and job.get("result") is not None:
-            return JSONResponse(content=job["result"])
+            result = job["result"]
+            # 兼容历史任务结果中已落库的旧席别编码（如 A1/A4）与 MIN 字段
+            for plan in result.get("plans") or []:
+                for leg in plan.get("legs") or []:
+                    if isinstance(leg.get("prices"), dict):
+                        leg["prices"] = normalize_prices(leg["prices"])
+            return JSONResponse(content=result)
         if job["status"] == "error":
             return JSONResponse(status_code=409, content={"error": job.get("error") or "查询失败"})
         return JSONResponse(status_code=409, content={"error": "任务尚未完成"})
@@ -243,7 +260,7 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
             except Exception:  # noqa: BLE001 - 缓存读取失败时回退在线查询
                 cached = None
             if cached:
-                results.append({"prices": cached, "cached": True})
+                results.append({"prices": normalize_prices(cached), "cached": True})
                 continue
             try:
                 prices = crawler.fetch_price(leg)

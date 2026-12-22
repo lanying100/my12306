@@ -4,4 +4,8 @@ __pycache__/
 .pytest_cache/
 .trae/
 .screenshots/
+.vscode/
+.idea/
+*.iml
+*.apk
 spike/out_*.json

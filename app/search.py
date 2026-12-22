@@ -12,7 +12,7 @@ from datetime import datetime, timedelta
 from typing import Any, Mapping, Optional
 
 from .config import Config
-from .crawler import RateLimitError
+from .crawler import RateLimitError, normalize_prices
 from .hubs import (
     default_hub_specs,
     eligible_city_names,
@@ -301,7 +301,7 @@ def _attach_prices(
             if cached is not None:
                 with lock:
                     stats.price_cache_hits += 1
-                return cached
+                return normalize_prices(cached)
         with lock:
             if stats.stop_fetching:
                 return None
