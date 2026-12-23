@@ -1,2 +1,5 @@
 fastapi>=0.115,<1
 uvicorn>=0.30,<1
+# 仅 PC 独立版托盘运行需要
+pystray>=0.19
+Pillow>=10

@@ -138,9 +138,7 @@ def load_station_index(
         if rows:
             return index_from_db(rows)
 
-    raise RuntimeError(
-        "缺少站点数据 station_name.js，且无法联网下载或从数据库读取，请检查网络后重试"
-    )
+    raise RuntimeError("站点数据加载失败，请检查网络连接后重试")
 
 
 # --------------------------------------------------------------------------

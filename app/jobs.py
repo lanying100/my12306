@@ -72,7 +72,7 @@ class JobManager:
             self.db.fail_job(job_id, str(exc))
         except Exception as exc:  # noqa: BLE001
             logger.exception("查询任务 %s 异常", job_id)
-            self.db.fail_job(job_id, f"查询失败：{type(exc).__name__}: {exc}")
+            self.db.fail_job(job_id, "查询过程中出现异常，请稍后重试")
         finally:
             self._threads.pop(job_id, None)
 

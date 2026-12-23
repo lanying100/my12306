@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
+import ipaddress
+import json
 import logging
+import re
+import socket
+import urllib.request
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
@@ -11,6 +16,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.concurrency import run_in_threadpool
 
+from . import __version__
 from .crawler import RateLimitError, normalize_prices
 from .hubs import (
     default_hub_specs,
@@ -23,6 +29,129 @@ from .search import SearchParams
 WEB_DIR = Path(__file__).resolve().parent.parent / "web"
 ICON_PATH = Path(__file__).resolve().parent.parent / "icon.png"
 logger = logging.getLogger(__name__)
+
+
+def _detect_lan_ips() -> list[str]:
+    """返回本机可供局域网访问的 IPv4 地址，优先默认路由出口地址。"""
+    candidates: list[str] = []
+    try:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        try:
+            sock.connect(("8.8.8.8", 80))
+            candidates.append(sock.getsockname()[0])
+        finally:
+            sock.close()
+    except OSError:
+        pass
+    try:
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            candidates.append(info[4][0])
+    except OSError:
+        pass
+    result: list[str] = []
+    for raw in candidates:
+        try:
+            addr = ipaddress.ip_address(raw)
+        except ValueError:
+            continue
+        if addr.version != 4 or addr.is_loopback or addr.is_link_local or addr.is_unspecified:
+            continue
+        if not addr.is_private:
+            continue
+        ip = str(addr)
+        if ip not in result:
+            result.append(ip)
+    return result
+
+
+def _cn_day(value: str) -> str:
+    try:
+        parsed = datetime.strptime(value, "%Y-%m-%d")
+        return f"{parsed.month}月{parsed.day}日"
+    except (TypeError, ValueError):
+        return str(value)
+
+
+def _sale_range_error(start: str, end: str) -> str:
+    return f"12306 当前可查询 {_cn_day(start)} 至 {_cn_day(end)} 的车票，请重新选择出发日期"
+
+
+def _current_sale_window(crawler: Any) -> tuple[str, str]:
+    getter = getattr(crawler, "sale_window", None)
+    if callable(getter):
+        try:
+            start, end = getter()
+            if start and end:
+                return str(start), str(end)
+        except Exception as exc:  # noqa: BLE001 - 获取失败时使用本地兜底范围
+            logger.debug("读取 12306 预售期失败: %s", exc)
+    today = date.today()
+    return today.isoformat(), (today + timedelta(days=14)).isoformat()
+
+
+def _validate_sale_day(crawler: Any, day: str) -> tuple[bool, str, str]:
+    validator = getattr(crawler, "validate_sale_day", None)
+    if callable(validator):
+        try:
+            ok, (start, end) = validator(day)
+            return bool(ok), str(start), str(end)
+        except Exception as exc:  # noqa: BLE001 - 校验失败时退回本地兜底判断
+            logger.debug("校验 12306 预售期失败: %s", exc)
+    start, end = _current_sale_window(crawler)
+    return (start <= day <= end), start, end
+
+
+def _parse_version(text: Any) -> tuple[int, ...]:
+    nums = re.findall(r"\d+", str(text or ""))
+    if not nums:
+        return ()
+    values = tuple(int(x) for x in nums[:3])
+    return values + (0,) * (3 - len(values))
+
+
+def _check_latest_release(config: Any) -> dict[str, Any]:
+    current = __version__
+    page_url = str(
+        getattr(config, "update_page_url", "")
+        or "https://github.com/lanying100/my12306/releases"
+    )
+    try:
+        req = urllib.request.Request(
+            config.update_check_url,
+            headers={
+                "User-Agent": f"my12306/{current}",
+                "Accept": "application/vnd.github+json",
+            },
+        )
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        latest = str(payload.get("tag_name") or payload.get("name") or "").strip()
+        if latest.lower().startswith("v"):
+            latest = latest[1:]
+        latest_tuple = _parse_version(latest)
+        if not latest_tuple:
+            raise ValueError("missing release tag")
+        current_tuple = _parse_version(current)
+        has_update = latest_tuple > current_tuple
+        notes = str(payload.get("body") or "").strip()
+        return {
+            "current": current,
+            "latest": latest,
+            "has_update": has_update,
+            "url": str(payload.get("html_url") or page_url),
+            "notes": notes[:300],
+            "error": None,
+        }
+    except Exception as exc:  # noqa: BLE001 - 更新检查失败不影响正常使用
+        logger.debug("检查更新失败: %s", exc)
+        return {
+            "current": current,
+            "latest": None,
+            "has_update": False,
+            "url": page_url,
+            "notes": "",
+            "error": "暂时无法获取更新信息，请稍后重试或前往公众号查看最新版本",
+        }
 
 
 def _int_field(payload: dict[str, Any], name: str, default: int, lo: int, hi: int, label: str) -> int:
@@ -53,6 +182,32 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
     def pinyin_data():
         return FileResponse(WEB_DIR / "pinyin_data.js", media_type="application/javascript")
 
+    @app.get("/qrcode.min.js")
+    def qrcode_js():
+        return FileResponse(WEB_DIR / "qrcode.min.js", media_type="application/javascript")
+
+    @app.get("/wechat_qr.png")
+    def wechat_qr():
+        return FileResponse(
+            WEB_DIR / "wechat_qr.png",
+            media_type="image/png",
+            headers={"Cache-Control": "public, max-age=86400"},
+        )
+
+    @app.get("/api/lan-info")
+    def api_lan_info():
+        host = (config.host or "").strip()
+        lan_enabled = host in ("", "0.0.0.0", "::")
+        urls: list[str] = []
+        if lan_enabled:
+            urls = [f"http://{ip}:{config.port}/" for ip in _detect_lan_ips()]
+        return {
+            "lan_enabled": lan_enabled,
+            "host": host,
+            "port": config.port,
+            "urls": urls,
+        }
+
     @app.get("/icon.png")
     @app.get("/favicon.png")
     @app.get("/favicon.ico")
@@ -66,10 +221,24 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
     @app.get("/api/cities")
     def api_cities():
         places = index.list_places()
+        sale_start, sale_end = _current_sale_window(crawler)
+        default_day = date.today() + timedelta(days=1)
+        try:
+            start_day = datetime.strptime(sale_start, "%Y-%m-%d").date()
+            end_day = datetime.strptime(sale_end, "%Y-%m-%d").date()
+            if default_day < start_day:
+                default_day = start_day
+            if default_day > end_day:
+                default_day = end_day
+        except ValueError:
+            pass
         return {
             "cities": places["cities"],
             "stations": places["stations"],
-            "default_date": (date.today() + timedelta(days=1)).strftime("%Y-%m-%d"),
+            "default_date": default_day.strftime("%Y-%m-%d"),
+            "sale_start": sale_start,
+            "sale_end": sale_end,
+            "version": __version__,
         }
 
     @app.get("/api/candidates")
@@ -91,9 +260,12 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
         if place_a["allowed_codes"] == place_b["allowed_codes"]:
             return JSONResponse(status_code=400, content={"error": "出发地与到达地不能相同"})
         try:
-            datetime.strptime(day, "%Y-%m-%d")
+            datetime.strptime(day, "%Y-%m-%d").date()
         except ValueError:
             return JSONResponse(status_code=400, content={"error": "出发日期格式应为 YYYY-MM-DD"})
+        ok, sale_start, sale_end = _validate_sale_day(crawler, day)
+        if not ok:
+            return JSONResponse(status_code=400, content={"error": _sale_range_error(sale_start, sale_end)})
         use_official = (qs.get("official") or "1").strip().lower() not in ("0", "false", "no", "off")
         refresh = (qs.get("refresh") or "").strip().lower() in ("1", "true", "yes", "on")
         specs, meta = default_hub_specs(
@@ -150,9 +322,12 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
         if place_a["allowed_codes"] == place_b["allowed_codes"]:
             return JSONResponse(status_code=400, content={"error": "出发地与到达地不能相同"})
         try:
-            datetime.strptime(day, "%Y-%m-%d")
+            datetime.strptime(day, "%Y-%m-%d").date()
         except ValueError:
             return JSONResponse(status_code=400, content={"error": "出发日期格式应为 YYYY-MM-DD"})
+        ok, sale_start, sale_end = await run_in_threadpool(_validate_sale_day, crawler, day)
+        if not ok:
+            return JSONResponse(status_code=400, content={"error": _sale_range_error(sale_start, sale_end)})
 
         try:
             min_same = _int_field(payload, "min_same", 15, 1, 240, "同站最短换乘")
@@ -268,9 +443,8 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
                 results.append({"prices": {}, "error": str(exc)})
                 continue
             except Exception as exc:  # noqa: BLE001 - 单个区间失败不影响其他区间
-                results.append(
-                    {"prices": {}, "error": f"票价查询失败：{type(exc).__name__}: {exc}"}
-                )
+                logger.debug("票价查询失败: %s", exc)
+                results.append({"prices": {}, "error": "票价查询失败，请稍后重试"})
                 continue
             if prices:
                 try:
@@ -320,12 +494,22 @@ def create_app(config, db, index, crawler, job_manager) -> FastAPI:
             "official_candidates_entries": official_cleared,
         }
 
+    @app.get("/api/version")
+    def api_version():
+        return {"version": __version__}
+
+    @app.get("/api/version/check")
+    async def api_version_check():
+        data = await run_in_threadpool(_check_latest_release, config)
+        return data
+
     @app.get("/api/health")
     def api_health():
         if not db.ping():
             return JSONResponse(status_code=503, content={"status": "error", "error": "数据库不可用"})
         return {
             "status": "ok",
+            "version": __version__,
             "station_count": len(index.by_code),
             "city_count": len(index.by_city),
             "circuit_open": crawler.circuit.is_open,

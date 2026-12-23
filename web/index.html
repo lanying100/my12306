@@ -110,6 +110,8 @@
     background: #fff; color: #475569; cursor: pointer; line-height: 1; font-size: 15px;
   }
   .dp-nav:hover { border-color: #93c5fd; color: #1d4ed8; background: #f8fbff; }
+  .dp-nav:disabled { opacity: .4; cursor: not-allowed; }
+  .dp-nav:disabled:hover { border-color: #cbd5e1; color: #475569; background: #fff; }
   .dp-weekdays, .dp-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; text-align: center; }
   .dp-weekdays span { font-size: 11px; color: #64748b; padding: 4px 0; white-space: nowrap; }
   .dp-weekdays .weekend { color: #dc2626; font-weight: 700; }
@@ -121,6 +123,8 @@
   .dp-cell.weekend { color: #dc2626; font-weight: 600; }
   .dp-cell.today { font-weight: 800; box-shadow: inset 0 0 0 1px #93c5fd; }
   .dp-cell.selected { background: #2563eb; color: #fff; font-weight: 700; }
+  .dp-cell.disabled, .dp-cell.disabled:hover { background: transparent; color: #cbd5e1; font-weight: 400; cursor: not-allowed; }
+  .dp-range-hint { margin-top: 6px; text-align: center; font-size: 11.5px; color: #64748b; }
   .dp-blank { height: 30px; }
   .swap-btn {
     height: 36px; width: 34px; border: 1px solid #cbd5e1; border-radius: 8px; background: #f8fafc;
@@ -426,6 +430,40 @@
   }
   .help-btn svg { display: block; width: 20px; height: 20px; }
   .help-btn:hover { background: rgba(255,255,255,.28); }
+  .topbar-right { display: flex; align-items: center; gap: 10px; margin-left: auto; }
+  .qr-access-btn {
+    display: none; align-items: center; gap: 6px; height: 30px; padding: 0 12px;
+    border: 1px solid rgba(255,255,255,.4); border-radius: 999px;
+    background: rgba(255,255,255,.14); color: #fff; font-size: 12.5px; font-weight: 600;
+    cursor: pointer; white-space: nowrap; flex: none; transition: background .15s;
+  }
+  .qr-access-btn svg { display: block; width: 15px; height: 15px; }
+  .qr-access-btn:hover { background: rgba(255,255,255,.26); }
+  @media (min-width: 900px) {
+    .qr-access-btn.available, .qr-access-btn.desktop-only { display: inline-flex; }
+  }
+  .modal.qr-modal { max-width: 430px; }
+  .qr-body { align-items: center; text-align: center; gap: 10px; }
+  .qr-box {
+    width: 216px; height: 216px; padding: 8px; border: 1px solid #e2e8f0; border-radius: 12px;
+    background: #fff; display: flex; align-items: center; justify-content: center;
+    font-size: 12px; color: #64748b;
+  }
+  .qr-box canvas, .qr-box img { display: block; width: 200px !important; height: 200px !important; }
+  .qr-tip { margin: 0; color: #334155; font-size: 13px; line-height: 1.7; }
+  .qr-url-row { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; width: 100%; }
+  .qr-url { font-size: 13px; font-weight: 600; color: #1d4ed8; word-break: break-all; }
+  .qr-note { font-size: 12px; color: #64748b; line-height: 1.75; }
+  .qr-note span { display: block; }
+  .wechat-name { font-size: 15px; font-weight: 700; color: #0f172a; line-height: 1.4; }
+  .help-wechat {
+    display: flex; align-items: center; gap: 14px; padding: 10px 12px;
+    border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc;
+  }
+  .help-wechat img { display: block; width: 92px; height: 92px; flex: none; border-radius: 6px; background: #fff; }
+  .help-wechat-name { font-size: 13.5px; font-weight: 700; color: #0f172a; margin-bottom: 4px; }
+  .help-wechat-desc { font-size: 12px; color: #64748b; line-height: 1.6; }
+  html.no-flex-gap .help-wechat img { margin-right: 14px; }
   .modal-backdrop {
     position: fixed; top: 0; right: 0; bottom: 0; left: 0; background: rgba(15, 23, 42, .45); z-index: 100;
     display: flex; align-items: center; justify-content: center; padding: 16px;
@@ -460,12 +498,40 @@
   }
   .help-row .filter-chip { cursor: default; }
   .modal-foot { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 18px; border-top: 1px solid #e2e8f0; }
+  .modal-foot .ghost-btn, .modal-foot .primary-btn { height: 36px; min-width: 88px; padding: 0 16px; font-size: 13.5px; }
   .settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
   .seat-checks { display: flex; flex-wrap: wrap; gap: 8px 14px; padding: 6px 0; }
   .seat-checks label { display: inline-flex; align-items: center; gap: 5px; font-size: 13px; color: #334155; cursor: pointer; }
   .seat-checks input { accent-color: #2563eb; }
   .seat-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
   .modal-tip { font-size: 12px; color: #64748b; line-height: 1.6; }
+  .settings-cache-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc;
+  }
+  .settings-cache-title { font-size: 13px; font-weight: 600; color: #0f172a; margin-bottom: 2px; }
+  .settings-cache-desc { font-size: 11.5px; color: #64748b; line-height: 1.5; }
+  .settings-cache-status { font-size: 11.5px; line-height: 1.5; color: #64748b; }
+  .settings-cache-status.ok { color: #15803d; }
+  .settings-cache-status.err { color: #b91c1c; }
+  .settings-version-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .settings-version { font-size: 12px; color: #64748b; }
+  .settings-version-row .ghost-btn { height: 28px; padding: 0 10px; font-size: 12px; border-radius: 7px; }
+  html.no-flex-gap .settings-version-row .ghost-btn { margin-left: 10px; }
+  .site-footer {
+    margin-top: 20px; padding: 14px 10px 22px; text-align: center;
+    color: #94a3b8; font-size: 11.5px; line-height: 1.7;
+  }
+  .site-footer p { margin: 0; }
+  .site-footer-meta { margin-top: 4px !important; color: #cbd5e1; }
+  .update-notice { position: relative; padding-right: 34px; }
+  .update-notice a { color: #92400e; font-weight: 600; text-decoration: underline; margin-left: 4px; }
+  .update-notice-close {
+    position: absolute; right: 8px; top: 5px; border: none; background: transparent;
+    color: #92400e; font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 4px;
+  }
+  .danger-btn { color: #b91c1c; border-color: #fca5a5; background: #fff; }
+  .danger-btn:hover { background: #fef2f2; border-color: #f87171; color: #991b1b; }
   @media (min-width: 900px) {
     /* 电脑端卡片价格加载提示：缩小为浅色胶囊，避免与价格数字同样醒目 */
     .plan-card-right .price.none { font-size: 12px; font-weight: 500; color: #64748b; }
@@ -795,6 +861,10 @@
   html.no-flex-gap .hub-options > * { margin-bottom: 6px; }
   html.no-flex-gap .modal-head > *:not(:last-child) { margin-right: 10px; }
   html.no-flex-gap .modal-body > *:not(:last-child) { margin-bottom: 14px; }
+  html.no-flex-gap .topbar-right > *:not(:last-child) { margin-right: 10px; }
+  html.no-flex-gap .qr-access-btn svg { margin-right: 6px; }
+  html.no-flex-gap .qr-url-row > *:not(:last-child) { margin-right: 8px; }
+  html.no-flex-gap .settings-cache-row > *:not(:last-child) { margin-right: 12px; }
   html.no-flex-gap .help-row > * { margin-right: 8px; }
   html.no-flex-gap .help-row > * { margin-bottom: 6px; }
   html.no-flex-gap .help-demo-tag > *:not(:last-child) { margin-right: 4px; }
@@ -839,11 +909,16 @@
 <header class="topbar">
   <div class="topbar-inner">
     <div class="brand"><span class="brand-title">城际换乘方案查询</span><span class="tag debug-only hidden">本地时刻表库</span><button type="button" id="helpBtn" class="help-btn" title="帮助与说明" aria-label="帮助与说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.45.9c0 1.9-2.75 2.7-2.75 2.7"/><circle cx="12" cy="16.9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
-    <div class="sub debug-only hidden">最多 1 次换乘 · 本地时刻表缓存优先</div>
+    <div class="topbar-right">
+      <div class="sub debug-only hidden">最多 1 次换乘 · 本地时刻表缓存优先</div>
+      <button type="button" id="qrAccessBtn" class="qr-access-btn" title="手机扫码访问" aria-label="手机扫码访问"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><line x1="11" y1="18.5" x2="13" y2="18.5"/></svg><span>手机访问</span></button>
+      <button type="button" id="wechatBtn" class="qr-access-btn desktop-only" title="关注公众号" aria-label="关注公众号"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 0 1-8.5 8.3 9 9 0 0 1-3.7-.8L4 20l1.1-4A8 8 0 0 1 4 11.5 8.4 8.4 0 0 1 12.5 3.2 8.4 8.4 0 0 1 21 11.5Z"/><circle cx="9" cy="11.2" r=".9" fill="currentColor" stroke="none"/><circle cx="14" cy="11.2" r=".9" fill="currentColor" stroke="none"/></svg><span>关注公众号</span></button>
+    </div>
   </div>
 </header>
 
 <main>
+  <div id="updateNotice" class="notice update-notice hidden"></div>
   <section class="card">
     <form id="searchForm" class="form-grid">
       <div class="field city-field place-field" id="fromField">
@@ -876,6 +951,7 @@
               <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span class="weekend">周六</span><span class="weekend">周日</span>
             </div>
             <div id="dpGrid" class="dp-grid"></div>
+            <div id="dpRangeHint" class="dp-range-hint"></div>
           </div>
         </div>
       </div>
@@ -967,6 +1043,10 @@
       <div id="officialBody"></div>
     </details>
   </section>
+  <footer class="site-footer">
+    <p>本工具为非官方出行辅助工具，数据来自 12306 公开查询接口，仅供个人出行参考，不提供购票、抢票或代购服务；列车时刻、票价与余票请以 12306 官方为准。</p>
+    <p class="site-footer-meta">城际换乘查询 <span id="footerVersion">v1.0.0</span> · 本地运行，不收集个人信息</p>
+  </footer>
 </main>
 
 <div id="settingsModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -1001,10 +1081,55 @@
 
       </div>
       <label class="inline-check"><input type="checkbox" id="compareOfficial" checked> 对比 12306 官方中转结果</label>
+      <div class="settings-cache-row">
+        <div>
+          <div class="settings-cache-title">本地缓存</div>
+          <div class="settings-cache-desc">清空时刻表、票价和官方候选缓存，下次查询重新联网获取。</div>
+        </div>
+        <button type="button" id="clearCacheBtn" class="ghost-btn danger-btn">清空缓存</button>
+      </div>
+      <div id="clearCacheStatus" class="settings-cache-status hidden"></div>
+      <div class="settings-version-row">
+        <span id="settingsVersion" class="settings-version">版本 v1.0.0</span>
+        <button type="button" id="checkUpdateBtn" class="ghost-btn">检查更新</button>
+      </div>
+      <div id="updateStatus" class="settings-cache-status hidden"></div>
     </div>
     <div class="modal-foot">
       <button type="button" id="settingsResetBtn" class="ghost-btn">恢复默认</button>
       <button type="button" id="settingsDoneBtn" class="primary-btn">完成</button>
+    </div>
+  </div>
+</div>
+
+<div id="qrModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="qrTitle">
+  <div class="modal qr-modal">
+    <div class="modal-head">
+      <h3 id="qrTitle">手机扫码访问</h3>
+      <button type="button" class="modal-close" data-close-modal="qrModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body qr-body">
+      <div id="qrBox" class="qr-box"></div>
+      <p class="qr-tip">请让手机与电脑连接同一个 Wi-Fi，然后用手机相机或微信扫一扫。</p>
+      <div class="qr-url-row">
+        <span id="qrUrl" class="qr-url"></span>
+        <button type="button" id="copyQrUrlBtn" class="ghost-btn">复制地址</button>
+      </div>
+      <p class="qr-note"><span>扫码打开的是手机浏览器网页版，使用期间电脑端窗口需保持开启。</span><span>若打不开，请确认 Windows 防火墙已允许本程序访问“专用网络”。</span></p>
+    </div>
+  </div>
+</div>
+
+<div id="wechatModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="wechatTitle">
+  <div class="modal qr-modal">
+    <div class="modal-head">
+      <h3 id="wechatTitle">关注公众号</h3>
+      <button type="button" class="modal-close" data-close-modal="wechatModal" aria-label="关闭">×</button>
+    </div>
+    <div class="modal-body qr-body">
+      <div class="qr-box"><img src="/wechat_qr.png" alt="程序员的底裤 公众号二维码"></div>
+      <div class="wechat-name">程序员的底裤</div>
+      <p class="qr-tip">微信扫码关注公众号</p>
     </div>
   </div>
 </div>
@@ -1016,6 +1141,36 @@
       <button type="button" class="modal-close" data-close-modal="helpModal" aria-label="关闭">×</button>
     </div>
     <div class="modal-body">
+      <div>
+        <h4>关注公众号</h4>
+        <div class="help-wechat">
+          <img src="/wechat_qr.png" alt="程序员的底裤 公众号二维码">
+          <div>
+            <div class="help-wechat-name">程序员的底裤</div>
+            <div class="help-wechat-desc">微信扫码或长按识别二维码，关注公众号。</div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h4>关于与免责声明</h4>
+        <ul>
+          <li>当前版本：<span id="helpVersion" class="help-code">v1.0.0</span>。本工具是非官方的个人出行辅助工具，与 12306 及铁路部门无关联。</li>
+          <li>查询数据来自 12306 公开查询接口及本地缓存，列车时刻、票价和余票可能存在延迟或差异，请以 12306 官方为准。</li>
+          <li>仅提供车次与换乘方案查询，不提供购票、抢票、候补或代购服务；本地运行，不需要登录 12306 账号，也不收集、不上传个人信息。</li>
+          <li>请合理使用，避免高频请求；因使用本工具产生的任何出行决策与损失由使用者自行承担。</li>
+        </ul>
+      </div>
+      <div>
+        <h4>电脑端与安卓版使用</h4>
+        <ul>
+          <li>电脑端独立版：解压后双击 <span class="help-code">my12306.exe</span>，会自动打开默认浏览器进入查询界面，无需安装 Python 或手动输入网址；程序会缩到右下角任务栏托盘图标后台运行，右键托盘图标可打开页面或退出程序。数据保存在 <span class="help-code">%LOCALAPPDATA%\my12306\data</span>。</li>
+          <li>安卓版：支持 <b>Android 8.0 及以上</b>系统（arm64 架构，绝大多数 2018 年后机型）；安装 APK 后直接打开即可使用，无需借助浏览器或电脑，首次启动会在后台自动启动本地服务。32 位老手机和 iOS 设备不支持独立 App。</li>
+          <li>手机扫码访问：电脑端（独立版或 <span class="help-code">启动服务.bat</span>）运行后，在电脑页面右上角点击「手机访问」会弹出二维码和局域网地址；手机与电脑连接同一个 Wi-Fi 后，用手机相机或微信扫码即可在手机浏览器打开网页版。iPhone 等设备可使用这种方式访问；使用期间电脑端程序需保持运行。</li>
+          <li>首次启动若弹出 Windows 防火墙提示，请勾选“专用网络”并点击“允许访问”，否则手机无法连接；更换 Wi-Fi 或热点后请重新打开二维码获取最新地址。公共 Wi-Fi 下建议不要开启手机扫码访问。</li>
+          <li>网页版：电脑双击 <span class="help-code">启动服务.bat</span> 后，浏览器访问 <span class="help-code">http://127.0.0.1:8765</span>。</li>
+          <li>所有终端首次使用都需要联网获取 12306 站点表和实时数据；电脑端独立版与安卓版互不依赖，可分别单独使用。</li>
+        </ul>
+      </div>
       <div>
         <h4>地点输入与搜索</h4>
         <ul>
@@ -1034,6 +1189,7 @@
         <h4>日期、票价与席别</h4>
         <ul>
           <li>日期默认明天，点击日期框可切换月份；周六、周日表头和日期显示为红色。</li>
+          <li>可查询日期范围会自动同步 12306 当前预售期，超出范围的日期不可选；预售期调整后会自动跟随更新。</li>
           <li>卡片主价按车次类型取基准席别：G/D/C 高铁动车取二等座，普速列车取硬座；展开明细统一展示全部席别的实时票价与余票。</li>
           <li>所有方案默认都会展示，不会因某个席别无票而隐藏；需要只看有余票的方案时可使用结果区的“只看有票”。</li>
           <li>查询阶段不会预先批量查票价；进入结果后会自动补查当前页方案缺失的票价，卡片先显示“查询中…”，查到后更新为价格。</li>
@@ -1079,10 +1235,11 @@
         <p style="margin-top: 6px;">直达车次不参与官方中转对比，不显示来源标签；未勾选对比或官方对比失败时也不显示这些标签。</p>
         <ul style="margin-top: 8px;">
           <li>电脑宽屏下方案以横向时间轴展示，中转站拆分为到达站和出发站两段，中间用双箭头表示换乘；手机端自动切换为紧凑卡片：突出大号出发/到达时间，换乘站和等待时间缩小居中显示，右上角显示票价，底部按程显示可售余票并隐藏次要信息。</li>
-          <li>换乘等待时间不足 1 小时只显示分钟；次日到达会显示 <b>+1</b> / <b>+2</b> 徽标。</li>
+          <li>换乘等待时间不足 1 小时只显示分钟；跨日到达会在到达时间旁显示红色 <b>+1</b> / <b>+2</b> 徽标。</li>
           <li>底部两段车次余票分别与上方两段车次对齐。</li>
           <li>结果按每页 20 条分页，底部提供“上一页 / 下一页”和页码。</li>
           <li>点击换乘方案卡片、直达卡片或“明细”会展开明细；如果该方案车次票价尚未查询，会自动查询所有席位的实时票价并写入缓存，失败时在明细中显示原因。</li>
+          <li>手机端展开明细后可查看每段车次信息，并点击“更换班次”替换对应车次；跨日到达的 <b>+1</b> 标记也会同步显示。</li>
         </ul>
       </div>
       <div>
@@ -1105,6 +1262,7 @@
         <ul>
           <li>最多 1 次换乘；同站换乘最短间隔默认 15 分钟，异站换乘默认 60 分钟，最长等待默认 720 分钟。</li>
           <li>“查询设置”可调整换乘间隔、最长等待和初次查询排序规则；结果区工具栏可随时切换排序、筛选和分页浏览。</li>
+          <li>“查询设置”底部会显示当前版本号，点击「检查更新」可检查是否有新版本；发现新版本时页面顶部也会给出提示。</li>
         </ul>
       </div>
       <div>
@@ -1116,6 +1274,7 @@
           <li>站点表：station_name.js 默认 <b>7 天</b>联网更新一次。</li>
         </ul>
         <p style="margin-top: 6px;">缓存过期后不会后台定时清理，而是在下次查询用到时自动判断失效并重新在线抓取，抓取成功后覆盖旧缓存。查询始终优先读取缓存，缓存命中不消耗限速额度；调试模式下的“更新缓存”会立即清空所有线路的时刻表缓存、票价缓存和官方候选缓存，然后重新在线查询当前线路并写入新缓存。</p>
+        <p style="margin-top: 6px;">手动清空缓存：打开「查询设置」弹窗，点击底部的「清空缓存」并确认，即可清空时刻表、票价和官方候选缓存（站点表保留），完成后会显示清理条数；下次查询会重新联网获取。电脑端和安卓版都可以直接操作，无需修改网址。</p>
       </div>
       <div>
         <h4>查询速度与限流保护</h4>
@@ -1123,8 +1282,8 @@
           <li>直达、时刻表区间和票价查询共用全局限速；候选换乘点少时并发更高，候选多时降低并发。</li>
           <li>当前分档：候选 ≤5 个时 4 个并发、起始 6 次/秒；6–15 个时 4 个并发、起始 5 次/秒；&gt;15 个时 3 个并发、起始 4 次/秒。</li>
           <li>每完成 20 个请求速率降低 10%，最低 1.5 次/秒；每成功 20 个请求恢复 0.5 次/秒，最高不超过当前档位起始速率。</li>
-          <li>触发限流时立即降到 1.5 次/秒并清空令牌，同时清空当前会话再重试一次；连续失败会触发熔断冷却，避免继续冲击 12306。</li>
-          <li>单次查询在线抓取上限默认 800 次；触发限流或额度用尽时会展示已获得的部分结果，并在页面顶部提示缺失区间，稍后可重试补齐。</li>
+          <li>如果 12306 反馈请求过于频繁，程序会自动降低查询速度并暂停一段时间，通常稍等几分钟后重试即可恢复。</li>
+          <li>单次查询会限制在线请求数量；如果部分区间暂时没查到，会先展示已获得的结果，并在页面顶部提示，稍后点击“查询方案”重试即可补齐。</li>
           <li>翻页、展开明细触发的按需票价查询，以及“价格最低”补全票价的批量查询，同样共用全局限速；首次全量补价可能耗时较长。</li>
         </ul>
       </div>
@@ -1132,7 +1291,7 @@
         <h4>调试信息</h4>
         <ul>
           <li>为保持页面简洁，统计卡片、顶部技术提示，以及“刷新候选”“查询全部城市（慢）”“更新缓存”“导出 JSON”等高级操作默认隐藏。</li>
-          <li>需要排查问题时，在地址后加上 <span class="help-code">?debug=true</span> 重新打开页面即可显示。</li>
+          <li>电脑浏览器需要排查问题时，在地址后加上 <span class="help-code">?debug=true</span> 重新打开页面即可显示；安卓版和电脑独立版无需改地址，直接在「查询设置」中清空缓存即可。</li>
           <li>普通模式下，官方中转对比只显示“比 12306 官方多查出多少条换乘方案”；官方独有方案、自建独有方案示例等明细表格只在调试模式下展示。</li>
           <li>页面顶部出现黄色提示条表示本次结果不完整，可稍后重试或查看调试统计中的失败与缓存信息。</li>
         </ul>
@@ -1158,6 +1317,7 @@
 </div>
 
 <script src="/pinyin_data.js"></script>
+<script src="/qrcode.min.js"></script>
 <script>
 (function () {
   "use strict";
@@ -1228,7 +1388,12 @@
     highSpeedOnly: false,
     onlyAvailable: false,
     departRange: "",
-    dmCollapsed: new Set()
+    dmCollapsed: new Set(),
+    lanInfo: null,
+    qrUrl: "",
+    saleStart: "",
+    saleEnd: "",
+    version: ""
   };
 
   function esc(v) {
@@ -1278,6 +1443,24 @@
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
   }
 
+  function fmtCnDay(ymd) {
+    const d = parseYmd(ymd);
+    return d ? `${d.getMonth() + 1}月${d.getDate()}日` : String(ymd || "");
+  }
+
+  function dateRangeError(day) {
+    if (!day) return "请选择出发日期";
+    const start = state.saleStart;
+    const end = state.saleEnd;
+    if (start && end && (day < start || day > end)) {
+      return `12306 当前可查询 ${fmtCnDay(start)} 至 ${fmtCnDay(end)} 的车票，请重新选择出发日期`;
+    }
+    if (!start && day < fmtYmd(new Date())) {
+      return "出发日期不能早于今天，请重新选择日期";
+    }
+    return "";
+  }
+
   function renderDatePicker() {
     const year = state.dpYear;
     const month = state.dpMonth;
@@ -1286,26 +1469,46 @@
     const lead = (first.getDay() + 6) % 7;
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const selected = $("date").value;
-    const todayStr = fmtYmd(new Date());
+    const now = new Date();
+    const todayStr = fmtYmd(now);
+    const minDate = state.saleStart || todayStr;
+    const maxDate = state.saleEnd || "";
+    const minObj = parseYmd(minDate) || now;
+    const maxObj = maxDate ? parseYmd(maxDate) : null;
+    $("dpPrev").disabled =
+      year < minObj.getFullYear() || (year === minObj.getFullYear() && month <= minObj.getMonth());
+    $("dpNext").disabled = !!maxObj && (
+      year > maxObj.getFullYear() || (year === maxObj.getFullYear() && month >= maxObj.getMonth())
+    );
     let html = "";
     for (let i = 0; i < lead; i++) html += '<span class="dp-blank"></span>';
     for (let d = 1; d <= daysInMonth; d++) {
       const dt = new Date(year, month, d);
       const ds = fmtYmd(dt);
       const day = dt.getDay();
+      const outOfRange = ds < minDate || (maxDate && ds > maxDate);
       const cls = ["dp-cell"];
-      if (day === 0 || day === 6) cls.push("weekend");
+      if (outOfRange) cls.push("disabled");
+      else if (day === 0 || day === 6) cls.push("weekend");
       if (ds === todayStr) cls.push("today");
       if (ds === selected) cls.push("selected");
-      html += `<button type="button" class="${cls.join(" ")}" data-date="${ds}">${d}</button>`;
+      html += `<button type="button" class="${cls.join(" ")}" data-date="${ds}"${outOfRange ? " disabled" : ""}>${d}</button>`;
     }
     const tail = (7 - ((lead + daysInMonth) % 7)) % 7;
     for (let i = 0; i < tail; i++) html += '<span class="dp-blank"></span>';
     $("dpGrid").innerHTML = html;
+    $("dpRangeHint").textContent = maxDate
+      ? `当前可查询：${fmtCnDay(minDate)} – ${fmtCnDay(maxDate)}`
+      : "";
   }
 
   function openDatePicker() {
-    const base = parseYmd($("date").value) || new Date();
+    const now = new Date();
+    const minDate = state.saleStart || fmtYmd(now);
+    const maxDate = state.saleEnd || "";
+    let base = parseYmd($("date").value) || now;
+    if (fmtYmd(base) < minDate) base = parseYmd(minDate) || now;
+    if (maxDate && fmtYmd(base) > maxDate) base = parseYmd(maxDate) || now;
     state.dpYear = base.getFullYear();
     state.dpMonth = base.getMonth();
     renderDatePicker();
@@ -1326,16 +1529,19 @@
       ev.stopPropagation();
       const cell = ev.target.closest("button[data-date]");
       if (cell) {
+        if (cell.disabled) return;
         $("date").value = cell.dataset.date;
         closeDatePicker();
         $("date").dispatchEvent(new Event("change", { bubbles: true }));
         return;
       }
       if (ev.target.closest("#dpPrev")) {
+        if ($("dpPrev").disabled) return;
         state.dpMonth -= 1;
         if (state.dpMonth < 0) { state.dpMonth = 11; state.dpYear -= 1; }
         renderDatePicker();
       } else if (ev.target.closest("#dpNext")) {
+        if ($("dpNext").disabled) return;
         state.dpMonth += 1;
         if (state.dpMonth > 11) { state.dpMonth = 0; state.dpYear += 1; }
         renderDatePicker();
@@ -2587,7 +2793,7 @@
         card.classList.add("hidden");
         return;
       }
-      $("officialSummary").textContent = "12306 官方中转结果对比（查询失败，不影响上方自建结果）";
+      $("officialSummary").textContent = "12306 官方中转结果对比（暂时不可用，不影响上方查询结果）";
       $("officialBody").innerHTML = `<div class="compare-line">${esc(oc.error)}</div>`;
       return;
     }
@@ -2660,7 +2866,7 @@
     const notice = $("partialNotice");
     if (s.partial) {
       const missing = s.missing_pairs_total || (s.missing_pairs || []).length;
-      notice.textContent = `部分区间尚未抓到（缺失 ${missing} 个），当前展示已获得方案；稍后点击“查询方案”重试即可补齐。`;
+      notice.textContent = `部分区间暂时没有查到（缺失 ${missing} 个），当前先展示已查到的方案；稍后点击“查询方案”重试即可补齐。`;
       notice.classList.remove("hidden");
     } else {
       notice.classList.add("hidden");
@@ -2740,6 +2946,11 @@
   async function runSearch(forceRefresh) {
     if (state.timer) { clearTimeout(state.timer); state.timer = null; }
     $("errorCard").classList.add("hidden");
+    const dayErr = dateRangeError($("date").value);
+    if (dayErr) {
+      showError(dayErr);
+      return;
+    }
     if (forceRefresh && !$("allHubsMode").checked && state.selectedHubs.length) {
       await loadCandidates(false, true, true);
     }
@@ -2964,6 +3175,15 @@
       renderHubPicker();
       return;
     }
+    const dayErr = dateRangeError(day);
+    if (dayErr) {
+      state.smartHubs = [];
+      state.hubMeta = null;
+      renderHubPicker();
+      $("hubListHint").textContent = "";
+      $("hubHint").textContent = dayErr;
+      return;
+    }
     const key = from + "|" + to + "|" + day;
     const routeChanged = key !== state.lastCandidateKey;
     if (routeChanged) {
@@ -3008,6 +3228,90 @@
     btn.title = `同站最短 ${$("minSame").value} 分 · 跨站最短 ${$("minCross").value} 分 · 最长等待 ${$("maxWait").value} 分 · ${sortLabels[$("sort").value] || ""} · ${$("compareOfficial").checked ? "对比官方" : "不对比官方"}`;
   }
 
+  function isDesktopQrLayout() {
+    return window.matchMedia ? window.matchMedia("(min-width: 900px)").matches : window.innerWidth >= 900;
+  }
+
+  function updateQrButtonVisibility() {
+    const btn = $("qrAccessBtn");
+    if (!btn) return;
+    const info = state.lanInfo;
+    const available = isDesktopQrLayout() && info && info.lan_enabled && Array.isArray(info.urls) && info.urls.length > 0;
+    btn.classList.toggle("available", !!available);
+  }
+
+  async function loadLanInfo() {
+    try {
+      const res = await fetch("/api/lan-info");
+      if (res.ok) state.lanInfo = await res.json();
+    } catch (err) {
+      state.lanInfo = null;
+    }
+    updateQrButtonVisibility();
+  }
+
+  function openQrModal() {
+    const urls = state.lanInfo && Array.isArray(state.lanInfo.urls) ? state.lanInfo.urls : [];
+    if (!urls.length) {
+      alert("当前未开启局域网访问，请使用电脑端独立版或通过启动服务.bat 启动。");
+      return;
+    }
+    const url = urls[0];
+    state.qrUrl = url;
+    $("qrUrl").textContent = url;
+    const box = $("qrBox");
+    box.innerHTML = "";
+    try {
+      if (typeof QRCode === "function") {
+        new QRCode(box, {
+          text: url,
+          width: 200,
+          height: 200,
+          colorDark: "#0f172a",
+          colorLight: "#ffffff",
+          correctLevel: QRCode.CorrectLevel.M
+        });
+      } else {
+        box.textContent = "二维码组件加载失败，请直接复制下方地址";
+      }
+    } catch (err) {
+      box.textContent = "二维码生成失败，请直接复制下方地址";
+    }
+    openModal("qrModal");
+  }
+
+  function copyTextFallback(text, done) {
+    try {
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0;";
+      document.body.appendChild(ta);
+      ta.focus();
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+      done();
+    } catch (err) {
+      alert("复制失败，请手动复制地址：" + text);
+    }
+  }
+
+  function copyQrUrl() {
+    const text = state.qrUrl || $("qrUrl").textContent || "";
+    if (!text) return;
+    const btn = $("copyQrUrlBtn");
+    const oldText = btn.textContent;
+    const done = () => {
+      btn.textContent = "已复制";
+      setTimeout(() => { btn.textContent = oldText; }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(done).catch(() => copyTextFallback(text, done));
+    } else {
+      copyTextFallback(text, done);
+    }
+  }
+
   function openModal(id) {
     $(id).classList.remove("hidden");
   }
@@ -3016,13 +3320,110 @@
     $(id).classList.add("hidden");
   }
 
+  function updateVersionLabels() {
+    if (!state.version) return;
+    const label = "v" + state.version;
+    ["footerVersion", "helpVersion"].forEach((id) => {
+      const el = $(id);
+      if (el) el.textContent = label;
+    });
+    const settingsVersion = $("settingsVersion");
+    if (settingsVersion) settingsVersion.textContent = "版本 " + label;
+  }
+
+  function renderUpdateNotice(info) {
+    const box = $("updateNotice");
+    if (!box) return;
+    if (!info || !info.has_update || !info.latest) {
+      box.classList.add("hidden");
+      return;
+    }
+    try {
+      if (localStorage.getItem("my12306_update_dismissed") === info.latest) {
+        box.classList.add("hidden");
+        return;
+      }
+    } catch (e) {}
+    const current = info.current || state.version || "";
+    box.innerHTML =
+      `<span>发现新版本 v${esc(info.latest)}（当前 v${esc(current)}），请前往公众号「程序员的底裤」或发布页获取最新安装包。</span>` +
+      (info.url ? ` <a href="${esc(info.url)}" target="_blank" rel="noopener">查看发布页</a>` : "") +
+      '<button type="button" class="update-notice-close" id="updateNoticeClose" aria-label="关闭">×</button>';
+    box.classList.remove("hidden");
+    const closeBtn = $("updateNoticeClose");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => {
+        try { localStorage.setItem("my12306_update_dismissed", info.latest); } catch (e) {}
+        box.classList.add("hidden");
+      });
+    }
+  }
+
+  async function checkUpdate(manual) {
+    const btn = $("checkUpdateBtn");
+    const status = $("updateStatus");
+    if (manual && btn) btn.disabled = true;
+    if (manual && status) {
+      status.className = "settings-cache-status";
+      status.classList.remove("hidden");
+      status.textContent = "正在检查更新…";
+    }
+    try {
+      const res = await fetch("/api/version/check");
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || "检查更新失败，请稍后重试");
+      if (data.error) throw new Error(data.error);
+      if (status && manual) {
+        status.className = "settings-cache-status";
+        status.classList.remove("hidden");
+        if (data.has_update) {
+          status.textContent = `发现新版本 v${data.latest}（当前 v${data.current || state.version}），请前往公众号「程序员的底裤」或发布页获取最新安装包。`;
+        } else {
+          status.textContent = `当前已是最新版本（v${data.current || state.version}）。`;
+        }
+      }
+      renderUpdateNotice(data);
+    } catch (err) {
+      if (manual && status) {
+        status.className = "settings-cache-status err";
+        status.classList.remove("hidden");
+        status.textContent = err.message || "暂时无法获取更新信息，请稍后重试";
+      }
+    } finally {
+      if (manual && btn) btn.disabled = false;
+    }
+  }
+
+  function maybeAutoCheckUpdate() {
+    try {
+      const key = "my12306_update_checked_day";
+      const today = fmtYmd(new Date());
+      if (localStorage.getItem(key) === today) return;
+      localStorage.setItem(key, today);
+    } catch (e) {
+      return;
+    }
+    fetch("/api/version/check")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data && !data.error) renderUpdateNotice(data);
+      })
+      .catch(() => {});
+  }
+
   function bindSettingsAndHelp() {
     $("settingsBtn").addEventListener("click", () => openModal("settingsModal"));
     $("helpBtn").addEventListener("click", () => openModal("helpModal"));
+    $("qrAccessBtn").addEventListener("click", openQrModal);
+    $("wechatBtn").addEventListener("click", () => openModal("wechatModal"));
+    $("copyQrUrlBtn").addEventListener("click", copyQrUrl);
+    const checkUpdateBtn = $("checkUpdateBtn");
+    if (checkUpdateBtn) checkUpdateBtn.addEventListener("click", () => checkUpdate(true));
+    window.addEventListener("resize", updateQrButtonVisibility);
     document.querySelectorAll("[data-close-modal]").forEach((el) => {
       el.addEventListener("click", () => closeModal(el.dataset.closeModal));
     });
-    ["settingsModal", "helpModal"].forEach((id) => {
+    ["settingsModal", "helpModal", "qrModal", "wechatModal"].forEach((id) => {
       $(id).addEventListener("click", (ev) => {
         if (ev.target === $(id)) closeModal(id);
       });
@@ -3031,6 +3432,8 @@
       if (ev.key === "Escape") {
         closeModal("settingsModal");
         closeModal("helpModal");
+        closeModal("qrModal");
+        closeModal("wechatModal");
       }
     });
     ["minSame", "minCross", "maxWait", "sort", "compareOfficial"].forEach((id) => {
@@ -3045,6 +3448,30 @@
       updateSettingsSummary();
     });
     $("settingsDoneBtn").addEventListener("click", () => closeModal("settingsModal"));
+    $("clearCacheBtn").addEventListener("click", async () => {
+      if (!confirm("确定清空本地缓存吗？将清除时刻表、票价和官方候选缓存，下次查询会重新联网获取。")) return;
+      const btn = $("clearCacheBtn");
+      const status = $("clearCacheStatus");
+      const oldText = btn.textContent;
+      btn.disabled = true;
+      btn.textContent = "清理中…";
+      status.className = "settings-cache-status";
+      status.textContent = "正在清空缓存…";
+      try {
+        const res = await fetch("/api/cache/clear", { method: "POST" });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+        state.priceLoading.clear();
+        status.className = "settings-cache-status ok";
+        status.textContent = `已清空：时刻表 ${data.leg_cache_entries || 0} 条，票价 ${data.price_cache_entries || 0} 条，官方候选 ${data.official_candidates_entries || 0} 条。`;
+      } catch (err) {
+        status.className = "settings-cache-status err";
+        status.textContent = "清空缓存失败：" + err.message;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = oldText;
+      }
+    });
     updateSettingsSummary();
   }
 
@@ -3189,10 +3616,18 @@
 
   async function init() {
     bindEvents();
+    loadLanInfo();
     try {
       const res = await fetch("/api/cities");
       const data = await res.json();
-      $("date").value = data.default_date;
+      state.saleStart = data.sale_start || "";
+      state.saleEnd = data.sale_end || "";
+      state.version = data.version || "";
+      let defaultDay = data.default_date || "";
+      if (defaultDay && state.saleStart && defaultDay < state.saleStart) defaultDay = state.saleStart;
+      if (defaultDay && state.saleEnd && defaultDay > state.saleEnd) defaultDay = state.saleEnd;
+      $("date").value = defaultDay;
+      updateVersionLabels();
       const cityCounts = {};
       (data.stations || []).forEach((s) => {
         cityCounts[s.city] = (cityCounts[s.city] || 0) + 1;
@@ -3242,6 +3677,7 @@
     } catch (err) {
       showError("城市列表加载失败：" + err.message);
     }
+    maybeAutoCheckUpdate();
   }
 
   init();

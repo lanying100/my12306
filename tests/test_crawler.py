@@ -10,7 +10,13 @@ if str(ROOT) not in sys.path:
 
 import app.crawler as crawler_module  # noqa: E402
 from app.config import Config  # noqa: E402
-from app.crawler import CircuitBreaker, Crawler, RateLimitError, RateLimiter  # noqa: E402
+from app.crawler import (  # noqa: E402
+    CircuitBreaker,
+    Crawler,
+    RateLimitError,
+    RateLimiter,
+    parse_sale_window,
+)
 
 
 class FakeClock:
@@ -141,6 +147,33 @@ class TestRateLimiter(unittest.TestCase):
             limiter.on_success()
         # 恢复上限不超过起始速率
         self.assertAlmostEqual(limiter.rate, 5.0, places=6)
+
+
+class TestSaleWindow(unittest.TestCase):
+    def test_parse_sale_window_from_init_page(self):
+        html = (
+            "var otherMindate = '2026-12-23';\n"
+            "var otherMaxdate = '2027-01-06';\n"
+            "var init_minPeriod = '2026-12-23';\n"
+            "var init_maxPeriod = '2027-01-06';\n"
+        )
+        self.assertEqual(parse_sale_window(html), ("2026-12-23", "2027-01-06"))
+
+    def test_parse_sale_window_missing_returns_none(self):
+        self.assertIsNone(parse_sale_window("<html>no dates</html>"))
+
+    def test_validate_sale_day_rejects_out_of_window(self):
+        config = make_config(Path(tempfile.mkdtemp()))
+        crawler = Crawler({}, {}, config, sleep=lambda s: None)
+        crawler._sale_window = ("2026-12-23", "2027-01-06")
+        crawler._sale_window_fetched_at = 9e18
+        crawler._sale_window_last_attempt = 9e18
+        ok, window = crawler.validate_sale_day("2026-12-23")
+        self.assertTrue(ok)
+        self.assertEqual(window, ("2026-12-23", "2027-01-06"))
+        ok, window = crawler.validate_sale_day("2027-01-07")
+        self.assertFalse(ok)
+        self.assertEqual(window, ("2026-12-23", "2027-01-06"))
 
 
 class TestCrawlerHttp(unittest.TestCase):

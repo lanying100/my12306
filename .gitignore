@@ -8,4 +8,11 @@ __pycache__/
 .idea/
 *.iml
 *.apk
+build/
+dist/
+*.spec
+android/keystore/
+android/keystore.properties
 spike/out_*.json
+# 公众号二维码原始素材（实际使用的是 web/wechat_qr.png）
+share.jpg

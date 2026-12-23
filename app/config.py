@@ -59,6 +59,9 @@ class Config:
     corridor_margin_km: float = 150.0
     official_hubs_enabled: bool = True
     official_candidates_cache_minutes: float = 30.0
+    sale_window_cache_minutes: float = 30.0
+    update_check_url: str = "https://api.github.com/repos/lanying100/my12306/releases/latest"
+    update_page_url: str = "https://github.com/lanying100/my12306/releases"
     # 自适应限速与并发抓取：按候选换乘点数量分档，先快后慢，成功时逐步恢复
     adaptive_rate_enabled: bool = True
     adaptive_small_hubs: int = 5
@@ -105,6 +108,17 @@ class Config:
             official_hubs_enabled=_env_bool("MY12306_OFFICIAL_HUBS", True),
             official_candidates_cache_minutes=max(
                 0.0, _env_float("MY12306_OFFICIAL_CANDIDATES_TTL_MINUTES", 30.0)
+            ),
+            sale_window_cache_minutes=max(
+                1.0, _env_float("MY12306_SALE_WINDOW_TTL_MINUTES", 30.0)
+            ),
+            update_check_url=_env_str(
+                "MY12306_UPDATE_CHECK_URL",
+                "https://api.github.com/repos/lanying100/my12306/releases/latest",
+            ),
+            update_page_url=_env_str(
+                "MY12306_UPDATE_PAGE_URL",
+                "https://github.com/lanying100/my12306/releases",
             ),
             adaptive_rate_enabled=_env_bool("MY12306_ADAPTIVE_RATE", True),
             adaptive_small_hubs=max(0, _env_int("MY12306_ADAPTIVE_SMALL_HUBS", 5)),

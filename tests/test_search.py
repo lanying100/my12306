@@ -250,7 +250,7 @@ class SearchTestCase(unittest.TestCase):
         )
         with self.assertRaises(SearchError) as cm:
             search_transfers(self.index, crawler, self.db, self.params(), self.config)
-        self.assertIn("未获得任何可用数据", str(cm.exception))
+        self.assertIn("未获取到可用数据", str(cm.exception))
         # 熔断/限流后不再继续发请求
         self.assertEqual(crawler.calls, [("AAA", "BBB", DAY)])
 
@@ -288,7 +288,7 @@ class SearchTestCase(unittest.TestCase):
                 search_transfers(self.index, crawler, db, self.params(), config)
         finally:
             db.close()
-        self.assertIn("在线抓取已达上限", str(cm.exception))
+        self.assertIn("已达到单次查询上限", str(cm.exception))
         self.assertEqual(crawler.calls, [])
 
     def test_price_cache_and_fetch(self):

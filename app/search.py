@@ -581,14 +581,15 @@ def search_transfers(
     # 完全没有可用数据时的错误提示
     if stats.available_keys == 0:
         if stats.rate_limited:
-            msg = errors[-1]["error"] if errors else "12306 触发限流保护"
-            raise SearchError(f"{msg}（未获得任何可用数据，请稍后重试）")
+            msg = errors[-1]["error"] if errors else "访问 12306 过于频繁，已暂时暂停查询"
+            raise SearchError(f"{msg}（本次未获取到可用数据，请稍后重试）")
         if stats.budget_exhausted:
             raise SearchError(
-                "本地缓存未命中，且本次在线抓取已达上限，请稍后重试或先使用 scripts/ingest.py 预热"
+                "本次需要在线查询的车次区间较多，已达到单次查询上限，请稍后重试；已查到的结果会保留在本地缓存中"
             )
         if errors:
-            raise SearchError(f"查询失败：{errors[-1]['error']}")
+            detail = errors[-1]["error"]
+            raise SearchError(detail if detail else "查询失败，请稍后重试")
 
     # 拼接
     plans: list[dict[str, Any]] = []
@@ -702,8 +703,8 @@ def search_transfers(
             )
         except Exception as exc:  # noqa: BLE001 - 官方对比失败不影响主结果
             logger.warning("官方对比失败（已跳过）: %s", exc)
-            result["official_compare"] = {"error": f"官方对比接口查询失败: {exc}"}
-            summary["official_compare"] = {"error": str(exc)}
+            result["official_compare"] = {"error": "官方中转对比暂时不可用，不影响上方查询结果"}
+            summary["official_compare"] = {"error": "官方中转对比暂时不可用"}
 
     summary["elapsed_sec"] = round(time.time() - started, 1)
     return result

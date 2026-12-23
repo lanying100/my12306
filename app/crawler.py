@@ -5,11 +5,12 @@ from __future__ import annotations
 import http.cookiejar
 import json
 import logging
+import re
 import threading
 import time
 import urllib.parse
 import urllib.request
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Mapping, Optional
 
 from .station import city_rep_code
@@ -71,6 +72,29 @@ class RateLimitError(RuntimeError):
     """12306 返回错误页 / 非 JSON 内容，通常是被临时限流。"""
 
 
+def parse_sale_window(html: str) -> Optional[tuple[str, str]]:
+    """从 12306 初始化页面中解析当前可售日期范围（随官方预售期动态变化）。"""
+    if not html:
+        return None
+    pairs = (
+        ("init_minPeriod", "init_maxPeriod"),
+        ("otherMindate", "otherMaxdate"),
+        ("studentMindate", "studentMaxdate"),
+    )
+    for min_key, max_key in pairs:
+        min_match = re.search(
+            rf"{min_key}\s*=\s*['\"](\d{{4}}-\d{{2}}-\d{{2}})['\"]", html
+        )
+        max_match = re.search(
+            rf"{max_key}\s*=\s*['\"](\d{{4}}-\d{{2}}-\d{{2}})['\"]", html
+        )
+        if min_match and max_match:
+            start, end = min_match.group(1), max_match.group(1)
+            if start <= end:
+                return start, end
+    return None
+
+
 def _new_session():
     cj = http.cookiejar.CookieJar()
     op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
@@ -78,7 +102,12 @@ def _new_session():
         ("User-Agent", UA),
         ("Referer", BASE + "/otn/leftTicket/init"),
     ]
-    op.open(INIT_URL, timeout=25).read()
+    resp = op.open(INIT_URL, timeout=25)
+    html = resp.read().decode("utf-8", errors="replace")
+    try:
+        op.sale_window = parse_sale_window(html)
+    except Exception:  # noqa: BLE001 - 页面结构变化时退回本地兜底日期范围
+        op.sale_window = None
     return op
 
 
@@ -251,6 +280,10 @@ class Crawler:
             tuple[str, str, str], tuple[float, list[dict[str, str]]]
         ] = {}
         self._official_candidates_lock = threading.Lock()
+        self._sale_window: Optional[tuple[str, str]] = None
+        self._sale_window_fetched_at = 0.0
+        self._sale_window_last_attempt = 0.0
+        self._sale_window_lock = threading.Lock()
 
     # ------------------------------------------------------------------
     # HTTP 会话
@@ -267,21 +300,88 @@ class Crawler:
             op = factory()
             self._tls.op = op
             self._tls.count = 0
+            win = getattr(op, "sale_window", None)
+            if win:
+                with self._sale_window_lock:
+                    self._sale_window = win
+                    self._sale_window_fetched_at = time.time()
         return op
+
+    # ------------------------------------------------------------------
+    # 当前可售日期范围（动态预售期）
+    # ------------------------------------------------------------------
+    @staticmethod
+    def _fallback_sale_window() -> tuple[str, str]:
+        today = date.today()
+        return today.isoformat(), (today + timedelta(days=14)).isoformat()
+
+    def sale_window(self, force: bool = False) -> tuple[str, str]:
+        """返回 12306 当前可售日期范围 (start, end)，带缓存并支持强制刷新。"""
+        ttl = max(60.0, float(getattr(self.config, "sale_window_cache_minutes", 30.0)) * 60)
+        now = time.time()
+        with self._sale_window_lock:
+            cached = self._sale_window
+            if cached is not None:
+                fresh = now - self._sale_window_fetched_at < ttl
+                if not force and fresh:
+                    return cached
+                if now - self._sale_window_last_attempt < 300.0:
+                    return cached
+            self._sale_window_last_attempt = now
+
+        win: Optional[tuple[str, str]] = None
+        try:
+            started = time.time()
+            op = self._get_opener()
+            with self._sale_window_lock:
+                updated = self._sale_window is not None and self._sale_window_fetched_at >= started
+                cached_after_session = self._sale_window
+            if updated and cached_after_session:
+                return cached_after_session
+            resp = op.open(INIT_URL, timeout=10)
+            html = resp.read().decode("utf-8", errors="replace")
+            win = parse_sale_window(html)
+        except Exception as exc:  # noqa: BLE001 - 预售期获取失败时退回兜底范围
+            logger.debug("获取 12306 预售期失败: %s", exc)
+
+        if win:
+            with self._sale_window_lock:
+                self._sale_window = win
+                self._sale_window_fetched_at = time.time()
+            return win
+
+        with self._sale_window_lock:
+            if self._sale_window is not None:
+                return self._sale_window
+            fallback = self._fallback_sale_window()
+            self._sale_window = fallback
+            # 兜底范围只短时缓存，稍后重试联网获取真实预售期
+            self._sale_window_fetched_at = now + ttl - 300.0
+            return fallback
+
+    def validate_sale_day(self, day: str) -> tuple[bool, tuple[str, str]]:
+        """校验日期是否在当前可售范围内；不在范围内时强制刷新一次预售窗口。"""
+        start, end = self.sale_window()
+        if start <= day <= end:
+            return True, (start, end)
+        start, end = self.sale_window(force=True)
+        return (start <= day <= end), (start, end)
 
     def http_json(self, url: str, retries: int = 4) -> Any:
         net_failures = 0
         rl_retries = 0
         while True:
             if not self.circuit.allow():
-                raise RateLimitError("12306 触发限流熔断保护，请稍后重试")
+                raise RateLimitError("访问 12306 过于频繁，已暂时暂停查询，请稍后再试")
             try:
                 self.rate_limiter.acquire()
                 op = self._get_opener()
                 resp = op.open(url, timeout=25)
                 body = resp.read().decode("utf-8-sig")
                 if "error.html" in resp.geturl() or body.lstrip().startswith("<"):
-                    raise RateLimitError("12306 返回错误页（请求过于频繁，被临时限制访问），请稍后重试")
+                    raise RateLimitError(
+                        "12306 暂时无法返回数据，可能是查询过于频繁或日期超出预售期，请稍后重试"
+                    )
                 data = json.loads(body)
             except RateLimitError:
                 self.circuit.record_failure()
@@ -297,7 +397,7 @@ class Crawler:
                 self.rate_limiter.on_rate_limit()
                 self._reset_opener()
                 if rl_retries >= 1 or not self.circuit.allow():
-                    raise RateLimitError("12306 返回非 JSON 内容（请求过于频繁被临时限制），请稍后重试")
+                    raise RateLimitError("12306 返回的数据异常，可能查询过于频繁，请稍后重试")
                 rl_retries += 1
                 self._sleep(0.8)
                 continue
@@ -305,7 +405,8 @@ class Crawler:
                 net_failures += 1
                 self._reset_opener()
                 if net_failures >= retries:
-                    raise RuntimeError(f"{type(exc).__name__}: {exc}")
+                    logger.warning("访问 12306 网络失败: %s", exc)
+                    raise RuntimeError("网络连接失败，请检查网络后重试")
                 self._sleep(min(8.0, 1.5 ** (net_failures - 1)))
                 continue
             self._tls.count = getattr(self._tls, "count", 0) + 1
@@ -328,7 +429,8 @@ class Crawler:
         payload = self.http_json(url)
         data = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(data, dict) or "result" not in data:
-            raise RuntimeError(f"unexpected leftTicket response: {str(payload)[:120]}")
+            logger.warning("12306 leftTicket 返回结构异常: %s", str(payload)[:120])
+            raise RuntimeError("12306 返回的数据格式异常，请稍后重试")
         rows = data.get("result") or []
 
         legs, seen = [], set()
