@@ -15,7 +15,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-APP_TITLE = "城际换乘查询"
+APP_TITLE = "蓝鹰换乘"
 
 
 def _resource_dir() -> Path:

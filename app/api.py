@@ -168,7 +168,7 @@ def _int_field(payload: dict[str, Any], name: str, default: int, lo: int, hi: in
 
 
 def create_app(config, db, index, crawler, job_manager) -> FastAPI:
-    app = FastAPI(title="my12306 城际换乘查询")
+    app = FastAPI(title="蓝鹰换乘")
 
     @app.get("/")
     def index_page():

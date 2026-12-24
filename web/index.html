@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>城际换乘方案查询</title>
+<title>蓝鹰换乘 - 城际换乘方案查询</title>
 <link rel="icon" type="image/png" href="/favicon.png">
 <link rel="apple-touch-icon" href="/favicon.png">
 <style>
@@ -748,6 +748,8 @@
       writing-mode: vertical-rl;
     }
     .dm-seats { display: flex; gap: 6px; flex: 1; min-width: 0; overflow-x: auto; padding-bottom: 2px; -webkit-overflow-scrolling: touch; }
+    /* 加载提示胶囊在横向滚动容器内不参与收缩，避免文字竖排换行把整行撑高 */
+    .dm-seats .price-chip { flex: none; white-space: nowrap; align-self: center; }
     .dm-seat-chip {
       flex: none; min-width: 86px; display: flex; flex-direction: column; align-items: center; gap: 3px;
       padding: 6px 6px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;
@@ -909,7 +911,7 @@
 <body>
 <header class="topbar">
   <div class="topbar-inner">
-    <div class="brand"><span class="brand-title">城际换乘方案查询</span><span class="tag debug-only hidden">本地时刻表库</span><button type="button" id="helpBtn" class="help-btn" title="帮助与说明" aria-label="帮助与说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.45.9c0 1.9-2.75 2.7-2.75 2.7"/><circle cx="12" cy="16.9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
+    <div class="brand"><span class="brand-title">蓝鹰换乘</span><span class="tag debug-only hidden">本地时刻表库</span><button type="button" id="helpBtn" class="help-btn" title="帮助与说明" aria-label="帮助与说明"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9.5"/><path d="M9.3 9.2a2.8 2.8 0 0 1 5.45.9c0 1.9-2.75 2.7-2.75 2.7"/><circle cx="12" cy="16.9" r=".9" fill="currentColor" stroke="none"/></svg></button></div>
     <div class="topbar-right">
       <div class="sub debug-only hidden">最多 1 次换乘 · 本地时刻表缓存优先</div>
       <button type="button" id="qrAccessBtn" class="qr-access-btn" title="手机扫码访问" aria-label="手机扫码访问"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><line x1="11" y1="18.5" x2="13" y2="18.5"/></svg><span>手机访问</span></button>
@@ -1046,7 +1048,7 @@
   </section>
   <footer class="site-footer">
     <p>本工具为非官方出行辅助工具，数据来自 12306 公开查询接口，仅供个人出行参考，不提供购票、抢票或代购服务；列车时刻、票价与余票请以 12306 官方为准。</p>
-    <p class="site-footer-meta">城际换乘查询 <span id="footerVersion">v1.0.0</span> · 本地运行，不收集个人信息</p>
+    <p class="site-footer-meta">蓝鹰换乘 <span id="footerVersion">v1.0.0</span> · 本地运行，不收集个人信息</p>
   </footer>
 </main>
 
